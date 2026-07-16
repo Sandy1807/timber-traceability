@@ -8,4 +8,17 @@ export default defineConfig({
       entry: "server",
     },
   },
+
+  vite: {
+    server: {
+      proxy: {
+        "/api/evanya": {
+          target: "https://hirectx.com/evanya/api",
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/evanya/, ""),
+          secure: false,
+        },
+      },
+    },
+  },
 });

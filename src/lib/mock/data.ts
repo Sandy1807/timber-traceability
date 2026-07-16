@@ -57,13 +57,29 @@ export interface Movement {
   status: "Pending" | "In Transit" | "Delivered";
 }
 
+export interface AssignedTask {
+  title: string;
+  description: string;
+  authorityType: string;
+  stateId: string;
+  districtId: string;
+  assignmentAreaId: string;
+  numberOfTrees: number;
+  numberOfTags?: number;
+  tagBatchRange?: string;
+  tagType?: "UHF" | "RFID" | "QR";
+  assignedAt?: string;
+}
+
 export interface User {
   id: string;
   name: string;
   email: string;
+  phone?: string;
   role: Role;
   active: boolean;
   region?: string;
+  assignedTask?: AssignedTask;
 }
 
 export interface AuditEntry {
@@ -312,6 +328,95 @@ export function getRegion(id: string) {
 
 export function getTree(tagId: string) {
   return trees.find((t) => t.tagId === tagId);
+}
+
+export function addUser(payload: { fullName: string; phone?: string; password?: string; email?: string; role?: Role; region?: string }) {
+  const newUser: User = {
+    id: `U-${String(users.length + 1).padStart(3, "0")}`,
+    name: payload.fullName,
+    email: payload.email || `${payload.phone || "user"}@evanya.gov.in`,
+    phone: payload.phone,
+    role: payload.role || "Forest Officer",
+    active: true,
+    region: payload.region || "Dehradun Forest Division",
+  };
+  users.unshift(newUser);
+  return newUser;
+}
+
+export function assignTaskToUser(userIdOrName: string, task: AssignedTask) {
+  const targetUser = users.find((u) => u.id === userIdOrName || u.name === userIdOrName);
+  if (targetUser) {
+    targetUser.assignedTask = {
+      ...task,
+      assignedAt: new Date().toISOString(),
+    };
+    return targetUser;
+  }
+  return null;
+}
+
+export function addUserWithTask(payload: {
+  user: { fullName: string; phone?: string; password?: string; email?: string; role?: Role; region?: string };
+  task: AssignedTask;
+}) {
+  const newUser: User = {
+    id: `U-${String(users.length + 1).padStart(3, "0")}`,
+    name: payload.user.fullName,
+    email: payload.user.email || `${payload.user.phone || "user"}@evanya.gov.in`,
+    phone: payload.user.phone,
+    role: payload.user.role || "Forest Officer",
+    active: true,
+    region: payload.user.region || payload.task.title.split(" ")[1] || "Dehradun Forest Division",
+    assignedTask: {
+      ...payload.task,
+      assignedAt: new Date().toISOString(),
+    },
+  };
+  users.unshift(newUser);
+  return newUser;
+}
+
+export function addRegion(payload: {
+  name: string;
+  officer: string;
+  area: number;
+  status: "Active" | "Restricted" | "Protected";
+  center?: [number, number];
+}) {
+  const [lat, lng] = payload.center || [30.3165 + (Math.random() - 0.5) * 0.5, 78.0322 + (Math.random() - 0.5) * 0.5];
+  const d = 0.35;
+  const newReg: Region = {
+    id: `REG-${String(regions.length + 1).padStart(3, "0")}`,
+    name: payload.name,
+    officer: payload.officer,
+    area: Number(payload.area) || 1200,
+    status: payload.status,
+    center: [lat, lng],
+    bounds: [
+      [lat + d, lng - d], [lat + d, lng + d],
+      [lat - d, lng + d], [lat - d, lng - d],
+    ],
+  };
+  regions.unshift(newReg);
+  return newReg;
+}
+
+export function assignNewTag(payload: {
+  id: string;
+  type: "RFID" | "UHF" | "QR";
+  assignedTo?: string | null;
+  status?: "Assigned" | "Unassigned" | "Deactivated";
+}) {
+  const newTag: Tag = {
+    id: payload.id,
+    type: payload.type,
+    assignedTo: payload.assignedTo || null,
+    assignedDate: payload.assignedTo ? new Date().toISOString() : null,
+    status: payload.status || (payload.assignedTo ? "Assigned" : "Unassigned"),
+  };
+  tags.unshift(newTag);
+  return newTag;
 }
 
 export const mapCenter: LatLngExpression = [30.0668, 79.0193];

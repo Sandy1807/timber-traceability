@@ -5,6 +5,9 @@ interface Session {
   name: string;
   email: string;
   role: Role;
+  phone?: string;
+  token?: string;
+  userId?: string;
 }
 
 interface AuthCtx {

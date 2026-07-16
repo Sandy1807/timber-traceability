@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { regions, trees, tags } from "@/lib/mock/data";
-import { Eye, Pencil } from "lucide-react";
+import { Eye, Pencil, PlusCircle } from "lucide-react";
 
 export const Route = createFileRoute("/_app/regions/")({
   head: () => ({ meta: [{ title: "Forest Regions" }] }),
@@ -14,7 +14,18 @@ export const Route = createFileRoute("/_app/regions/")({
 function Page() {
   return (
     <div>
-      <PageHeader title="Forest Regions" description={`${regions.length} regions under management`} />
+      <PageHeader
+        title="Forest Regions"
+        description={`${regions.length} regions under management`}
+        action={
+          <Button asChild className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm font-medium transition-all">
+            <Link to="/regions/register">
+              <PlusCircle className="mr-1.5 h-4 w-4" />
+              Add Region
+            </Link>
+          </Button>
+        }
+      />
       <Card className="p-4">
         <div className="overflow-x-auto rounded-lg border">
           <Table>

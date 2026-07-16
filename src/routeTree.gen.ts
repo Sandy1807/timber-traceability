@@ -23,9 +23,12 @@ import { Route as AppInspectionsRouteImport } from './routes/_app.inspections'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppAuditRouteImport } from './routes/_app.audit'
 import { Route as AppTreesIndexRouteImport } from './routes/_app.trees.index'
+import { Route as AppTagsIndexRouteImport } from './routes/_app.tags.index'
 import { Route as AppRegionsIndexRouteImport } from './routes/_app.regions.index'
 import { Route as AppTreesRegisterRouteImport } from './routes/_app.trees.register'
 import { Route as AppTreesTagIdRouteImport } from './routes/_app.trees.$tagId'
+import { Route as AppTagsAssignRouteImport } from './routes/_app.tags.assign'
+import { Route as AppRegionsRegisterRouteImport } from './routes/_app.regions.register'
 import { Route as AppRegionsIdRouteImport } from './routes/_app.regions.$id'
 
 const LoginRoute = LoginRouteImport.update({
@@ -97,6 +100,11 @@ const AppTreesIndexRoute = AppTreesIndexRouteImport.update({
   path: '/trees/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTagsIndexRoute = AppTagsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppTagsRoute,
+} as any)
 const AppRegionsIndexRoute = AppRegionsIndexRouteImport.update({
   id: '/regions/',
   path: '/regions/',
@@ -110,6 +118,16 @@ const AppTreesRegisterRoute = AppTreesRegisterRouteImport.update({
 const AppTreesTagIdRoute = AppTreesTagIdRouteImport.update({
   id: '/trees/$tagId',
   path: '/trees/$tagId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTagsAssignRoute = AppTagsAssignRouteImport.update({
+  id: '/assign',
+  path: '/assign',
+  getParentRoute: () => AppTagsRoute,
+} as any)
+const AppRegionsRegisterRoute = AppRegionsRegisterRouteImport.update({
+  id: '/regions/register',
+  path: '/regions/register',
   getParentRoute: () => AppRoute,
 } as any)
 const AppRegionsIdRoute = AppRegionsIdRouteImport.update({
@@ -129,12 +147,15 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AppNotificationsRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
-  '/tags': typeof AppTagsRoute
+  '/tags': typeof AppTagsRouteWithChildren
   '/users': typeof AppUsersRoute
   '/regions/$id': typeof AppRegionsIdRoute
+  '/regions/register': typeof AppRegionsRegisterRoute
+  '/tags/assign': typeof AppTagsAssignRoute
   '/trees/$tagId': typeof AppTreesTagIdRoute
   '/trees/register': typeof AppTreesRegisterRoute
   '/regions/': typeof AppRegionsIndexRoute
+  '/tags/': typeof AppTagsIndexRoute
   '/trees/': typeof AppTreesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -148,12 +169,14 @@ export interface FileRoutesByTo {
   '/notifications': typeof AppNotificationsRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
-  '/tags': typeof AppTagsRoute
   '/users': typeof AppUsersRoute
   '/regions/$id': typeof AppRegionsIdRoute
+  '/regions/register': typeof AppRegionsRegisterRoute
+  '/tags/assign': typeof AppTagsAssignRoute
   '/trees/$tagId': typeof AppTreesTagIdRoute
   '/trees/register': typeof AppTreesRegisterRoute
   '/regions': typeof AppRegionsIndexRoute
+  '/tags': typeof AppTagsIndexRoute
   '/trees': typeof AppTreesIndexRoute
 }
 export interface FileRoutesById {
@@ -169,12 +192,15 @@ export interface FileRoutesById {
   '/_app/notifications': typeof AppNotificationsRoute
   '/_app/reports': typeof AppReportsRoute
   '/_app/settings': typeof AppSettingsRoute
-  '/_app/tags': typeof AppTagsRoute
+  '/_app/tags': typeof AppTagsRouteWithChildren
   '/_app/users': typeof AppUsersRoute
   '/_app/regions/$id': typeof AppRegionsIdRoute
+  '/_app/regions/register': typeof AppRegionsRegisterRoute
+  '/_app/tags/assign': typeof AppTagsAssignRoute
   '/_app/trees/$tagId': typeof AppTreesTagIdRoute
   '/_app/trees/register': typeof AppTreesRegisterRoute
   '/_app/regions/': typeof AppRegionsIndexRoute
+  '/_app/tags/': typeof AppTagsIndexRoute
   '/_app/trees/': typeof AppTreesIndexRoute
 }
 export interface FileRouteTypes {
@@ -193,9 +219,12 @@ export interface FileRouteTypes {
     | '/tags'
     | '/users'
     | '/regions/$id'
+    | '/regions/register'
+    | '/tags/assign'
     | '/trees/$tagId'
     | '/trees/register'
     | '/regions/'
+    | '/tags/'
     | '/trees/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -209,12 +238,14 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/reports'
     | '/settings'
-    | '/tags'
     | '/users'
     | '/regions/$id'
+    | '/regions/register'
+    | '/tags/assign'
     | '/trees/$tagId'
     | '/trees/register'
     | '/regions'
+    | '/tags'
     | '/trees'
   id:
     | '__root__'
@@ -232,9 +263,12 @@ export interface FileRouteTypes {
     | '/_app/tags'
     | '/_app/users'
     | '/_app/regions/$id'
+    | '/_app/regions/register'
+    | '/_app/tags/assign'
     | '/_app/trees/$tagId'
     | '/_app/trees/register'
     | '/_app/regions/'
+    | '/_app/tags/'
     | '/_app/trees/'
   fileRoutesById: FileRoutesById
 }
@@ -344,6 +378,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTreesIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tags/': {
+      id: '/_app/tags/'
+      path: '/'
+      fullPath: '/tags/'
+      preLoaderRoute: typeof AppTagsIndexRouteImport
+      parentRoute: typeof AppTagsRoute
+    }
     '/_app/regions/': {
       id: '/_app/regions/'
       path: '/regions'
@@ -365,6 +406,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTreesTagIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tags/assign': {
+      id: '/_app/tags/assign'
+      path: '/assign'
+      fullPath: '/tags/assign'
+      preLoaderRoute: typeof AppTagsAssignRouteImport
+      parentRoute: typeof AppTagsRoute
+    }
+    '/_app/regions/register': {
+      id: '/_app/regions/register'
+      path: '/regions/register'
+      fullPath: '/regions/register'
+      preLoaderRoute: typeof AppRegionsRegisterRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/regions/$id': {
       id: '/_app/regions/$id'
       path: '/regions/$id'
@@ -375,6 +430,19 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppTagsRouteChildren {
+  AppTagsAssignRoute: typeof AppTagsAssignRoute
+  AppTagsIndexRoute: typeof AppTagsIndexRoute
+}
+
+const AppTagsRouteChildren: AppTagsRouteChildren = {
+  AppTagsAssignRoute: AppTagsAssignRoute,
+  AppTagsIndexRoute: AppTagsIndexRoute,
+}
+
+const AppTagsRouteWithChildren =
+  AppTagsRoute._addFileChildren(AppTagsRouteChildren)
+
 interface AppRouteChildren {
   AppAuditRoute: typeof AppAuditRoute
   AppDashboardRoute: typeof AppDashboardRoute
@@ -384,9 +452,10 @@ interface AppRouteChildren {
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppReportsRoute: typeof AppReportsRoute
   AppSettingsRoute: typeof AppSettingsRoute
-  AppTagsRoute: typeof AppTagsRoute
+  AppTagsRoute: typeof AppTagsRouteWithChildren
   AppUsersRoute: typeof AppUsersRoute
   AppRegionsIdRoute: typeof AppRegionsIdRoute
+  AppRegionsRegisterRoute: typeof AppRegionsRegisterRoute
   AppTreesTagIdRoute: typeof AppTreesTagIdRoute
   AppTreesRegisterRoute: typeof AppTreesRegisterRoute
   AppRegionsIndexRoute: typeof AppRegionsIndexRoute
@@ -402,9 +471,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppNotificationsRoute: AppNotificationsRoute,
   AppReportsRoute: AppReportsRoute,
   AppSettingsRoute: AppSettingsRoute,
-  AppTagsRoute: AppTagsRoute,
+  AppTagsRoute: AppTagsRouteWithChildren,
   AppUsersRoute: AppUsersRoute,
   AppRegionsIdRoute: AppRegionsIdRoute,
+  AppRegionsRegisterRoute: AppRegionsRegisterRoute,
   AppTreesTagIdRoute: AppTreesTagIdRoute,
   AppTreesRegisterRoute: AppTreesRegisterRoute,
   AppRegionsIndexRoute: AppRegionsIndexRoute,
