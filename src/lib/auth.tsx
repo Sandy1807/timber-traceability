@@ -34,15 +34,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) setSession(JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        setSession(parsed);
+        if (parsed.token) {
+          localStorage.setItem("adminToken", parsed.token);
+          localStorage.setItem("token", parsed.token);
+        }
+      }
     } catch {}
   }, []);
   const signIn = (s: Session) => {
     localStorage.setItem(KEY, JSON.stringify(s));
+    if (s.token) {
+      localStorage.setItem("adminToken", s.token);
+      localStorage.setItem("token", s.token);
+    }
     setSession(s);
   };
   const signOut = () => {
     localStorage.removeItem(KEY);
+    localStorage.removeItem("adminToken");
+    localStorage.removeItem("token");
     setSession(null);
   };
   const setRole = (role: Role) => {

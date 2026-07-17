@@ -3,6 +3,9 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleUsersWithTaskApi } from "./lib/api/users-with-task";
+import { handleAdminUsersApi } from "./lib/api/admin-users";
+import { handleAdminTasksApi } from "./lib/api/admin-tasks";
+import { handleLocationsApi } from "./lib/api/locations";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -42,8 +45,23 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
+      if (url.pathname === "/api/admin/users") {
+        return await handleAdminUsersApi(request);
+      }
       if (url.pathname === "/api/admin/users-with-task") {
         return await handleUsersWithTaskApi(request);
+      }
+      if (url.pathname === "/api/admin/tasks") {
+        return await handleAdminTasksApi(request);
+      }
+      if (url.pathname === "/api/locations/states") {
+        return await handleLocationsApi(request, "states");
+      }
+      if (url.pathname === "/api/locations/districts") {
+        return await handleLocationsApi(request, "districts");
+      }
+      if (url.pathname === "/api/locations/assignment-areas") {
+        return await handleLocationsApi(request, "assignment-areas");
       }
 
       const handler = await getServerEntry();
