@@ -11,6 +11,7 @@ export default defineConfig({
 
   vite: {
     server: {
+      port: 8081,
       proxy: {
         "/api/evanya": {
           target: "https://hirectx.com/evanya/api",

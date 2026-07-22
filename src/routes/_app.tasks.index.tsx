@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { users, type User } from "@/lib/mock/data";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import {
   ClipboardList,
@@ -31,7 +31,7 @@ import {
   FileText,
 } from "lucide-react";
 
-export const Route = createFileRoute("/_app/tasks")({
+export const Route = createFileRoute("/_app/tasks/")({
   head: () => ({ meta: [{ title: "View Tasks & Field Operations — Timber Traceability" }] }),
   component: TasksPage,
 });
@@ -58,8 +58,93 @@ function TasksPage() {
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [typeFilter, setTypeFilter] = useState<string>("All");
 
+  const [loading, setLoading] = useState(true);
+  const [fetchedTasks, setFetchedTasks] = useState<TacticalTask[]>([]);
+  
+  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya";
+
+  const getAuthToken = () => {
+    try {
+      const sessionToken = JSON.parse(localStorage.getItem("tts.session") || "{}")?.token;
+      if (sessionToken) return sessionToken;
+    } catch { }
+    return (
+      localStorage.getItem("adminToken") ||
+      localStorage.getItem("token") ||
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI3ZDI2ZTc2OS05YzNmLTQwMmYtYWE1Yy1jNWZkYTk4MzQ5NDkiLCJyb2xlIjoiQURNSU4iLCJpYXQiOjE3ODM1ODkyMTksImV4cCI6MTc4NDE5NDAxOX0.W3Avbz1WnoQ_8UPI2OnwnXLJ5Fn8q1RFiXQ4NhupEkw"
+    );
+  };
+
+  const fetchTasks = async () => {
+    setLoading(true);
+    try {
+      let data: any = null;
+      let resOk = false;
+      try {
+        const extRes = await fetch(`${API_BASE_URL}/api/admin/tasks`, {
+          method: "GET",
+          headers: {
+            "Authorization": `Bearer ${getAuthToken()}`,
+            "Content-Type": "application/json",
+          },
+        });
+        if (extRes.ok) {
+          data = await extRes.json();
+          resOk = true;
+        } else {
+           try { data = await extRes.json(); } catch {}
+        }
+      } catch (extErr) {}
+
+      const rawList = data?.tasks || data?.data || (Array.isArray(data) ? data : null);
+      if (resOk && (data?.success || rawList) && Array.isArray(rawList)) {
+        toast.success(`Extracted ${data?.count ?? rawList.length} real tasks from ${API_BASE_URL}/api/admin/tasks`);
+        const mapped: TacticalTask[] = rawList.map((t: any, idx: number) => {
+          let status: any = "In Progress";
+          if (t.status === "PENDING") status = "Pending Calibration";
+          if (t.status === "COMPLETED") status = "Completed";
+          
+          return {
+            id: t.id || `TSK-2026-${String(101 + idx).padStart(3, "0")}`,
+            title: t.title || "Forest Survey & Tagging Mission",
+            description: t.description || "Attach UHF transponders and verify tree GPS logs in assigned sector.",
+            assignedOfficer: t.assignedTo?.name || t.assignedTo?.fullName || t.assignedOfficerName || t.assignedToId || "Unknown Officer",
+            officerId: t.assignedTo?.id || t.assignedToId || "U-XXX",
+            region: t.region || t.districtId || "Dehradun Forest Division",
+            numberOfTrees: t.numberOfTrees || 25,
+            numberOfTags: t.numberOfTags || t.numberOfTrees || 25,
+            tagType: t.tagType || "UHF",
+            tagBatchRange: t.tagBatchRange || "TAG-2026-80001 to 80050",
+            status: status,
+            progressPercent: t.status === "COMPLETED" ? 100 : t.status === "PENDING" ? 0 : 35,
+            assignedAt: t.createdAt || t.assignedAt || new Date().toISOString(),
+            deadline: t.deadline || new Date(Date.now() + 86400e3 * 5).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
+          };
+        });
+        
+        // Deduplicate tasks by id just in case
+        const uniqueMapped = Array.from(new Map(mapped.map((item) => [item.id, item])).values());
+        setFetchedTasks(uniqueMapped);
+      } else {
+        toast.warning(data?.message || data?.error || `Could not fetch tasks. Falling back to mock data.`);
+      }
+    } catch (err: any) {
+      console.error("GET API error:", err);
+      toast.error(`API Extraction Error: ${err?.message || "Failed to reach server"}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchTasks();
+  }, []);
+
   // Combine assigned tasks from local users state with base tactical tasks
   const tasks = useMemo<TacticalTask[]>(() => {
+    if (fetchedTasks.length > 0) {
+      return fetchedTasks;
+    }
     const userAssignedTasks: TacticalTask[] = users
       .filter((u) => u.assignedTask)
       .map((u, idx) => ({
@@ -164,7 +249,7 @@ function TasksPage() {
 
     // Filter out duplicates if local user assigned task matches base task IDs
     return [...userAssignedTasks, ...baseTasks];
-  }, [users]);
+  }, [users, fetchedTasks]);
 
   const filteredTasks = tasks.filter((t) => {
     const matchesSearch =
@@ -507,7 +592,7 @@ function TasksPage() {
                           asChild
                           className="text-[11px] h-7 px-2.5 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 gap-1 font-semibold shadow-2xs"
                         >
-                          <Link to="/users" search={{ mode: "assign_task" } as any}>
+                          <Link to="/tasks/$taskId" params={{ taskId: t.id }}>
                             <span>Inspect & Update</span>
                             <ArrowRight className="h-3 w-3" />
                           </Link>

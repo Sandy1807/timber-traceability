@@ -98,8 +98,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         isActive={active}
                         tooltip={i.label}
                         className={`transition-all duration-200 rounded-lg px-2.5 py-1.5 text-xs font-medium group-data-[collapsible=icon]:!px-0 group-data-[collapsible=icon]:!mx-auto group-data-[collapsible=icon]:!justify-center ${active
-                            ? "bg-gradient-to-r from-emerald-600/15 via-teal-500/10 to-transparent border-l-4 border-emerald-600 group-data-[collapsible=icon]:border-l-0 group-data-[collapsible=icon]:bg-emerald-600/20 text-emerald-900 dark:text-emerald-300 font-semibold shadow-2xs"
-                            : "hover:bg-emerald-500/5 hover:text-foreground text-muted-foreground"
+                          ? "bg-gradient-to-r from-emerald-600/15 via-teal-500/10 to-transparent border-l-4 border-emerald-600 group-data-[collapsible=icon]:border-l-0 group-data-[collapsible=icon]:bg-emerald-600/20 text-emerald-900 dark:text-emerald-300 font-semibold shadow-2xs"
+                          : "hover:bg-emerald-500/5 hover:text-foreground text-muted-foreground"
                           }`}
                       >
                         <Link to={i.to} className="flex items-center gap-2.5 w-full group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0">
@@ -129,8 +129,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         isActive={active}
                         tooltip={i.label}
                         className={`transition-all duration-200 rounded-lg px-2.5 py-1.5 text-xs font-medium group-data-[collapsible=icon]:!px-0 group-data-[collapsible=icon]:!mx-auto group-data-[collapsible=icon]:!justify-center ${active
-                            ? "bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-transparent border-l-4 border-amber-600 group-data-[collapsible=icon]:border-l-0 group-data-[collapsible=icon]:bg-amber-500/20 text-amber-900 dark:text-amber-300 font-semibold shadow-2xs"
-                            : "hover:bg-amber-500/5 hover:text-foreground text-muted-foreground"
+                          ? "bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-transparent border-l-4 border-amber-600 group-data-[collapsible=icon]:border-l-0 group-data-[collapsible=icon]:bg-amber-500/20 text-amber-900 dark:text-amber-300 font-semibold shadow-2xs"
+                          : "hover:bg-amber-500/5 hover:text-foreground text-muted-foreground"
                           }`}
                       >
                         <Link to={i.to} className="flex items-center gap-2.5 w-full group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0">
@@ -178,8 +178,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </SidebarFooter>
       </Sidebar>
 
-      <SidebarInset className="bg-background/95 min-w-0 max-w-full overflow-x-hidden">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border/80 bg-background/85 px-3 sm:px-4 backdrop-blur-2xl shadow-xs transition-all min-w-0 max-w-full">
+      <SidebarInset className="bg-background/95 min-w-0 max-w-full flex flex-col h-[100dvh] overflow-hidden">
+        <header className="shrink-0 flex h-14 items-center justify-between gap-3 border-b border-border/80 bg-background/85 px-3 sm:px-4 backdrop-blur-2xl shadow-xs transition-all min-w-0 max-w-full z-30">
           {/* Left Controls & Tactical Search */}
           <div className="flex items-center gap-2.5 flex-1 min-w-0 max-w-xl">
             <SidebarTrigger className="h-9 w-9 rounded-xl border border-border/60 bg-card/60 hover:bg-emerald-500/15 hover:border-emerald-500/40 text-foreground transition-all duration-200 shadow-2xs shrink-0" />
@@ -291,7 +291,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </DropdownMenu>
           </div>
         </header>
-        <main className="flex-1 p-3 sm:p-4 min-w-0 max-w-full overflow-x-hidden">{children}</main>
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 min-w-0 max-w-full custom-scrollbar">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );
@@ -299,8 +299,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
 export function PageHeader({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
   return (
-    <div className="mb-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-2.5 border-b border-border/60 bg-gradient-to-r from-card/40 via-transparent to-transparent px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl w-full max-w-full">
-      <div className="space-y-0.5 min-w-0 flex-1">
+    <div className=" top-0 -mt-3 sm:-mt-4 z-40 mb-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 pt-3 sm:pt-4 border-b border-border bg-background shadow-sm px-3 sm:px-4 w-full max-w-full -mx-3 sm:-mx-4 w-[calc(100%+1.5rem)] sm:w-[calc(100%+2rem)]">
+      <div className="space-y-0.5 min-w-0 flex-1 px-1">
         <div className="flex items-center gap-1.5">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-2xs shadow-emerald-500/50" />
           <span className="text-[9px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">

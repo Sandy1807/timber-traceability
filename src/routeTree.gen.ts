@@ -13,7 +13,6 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppUsersRouteImport } from './routes/_app.users'
-import { Route as AppTasksRouteImport } from './routes/_app.tasks'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppReportsRouteImport } from './routes/_app.reports'
@@ -24,12 +23,14 @@ import { Route as AppInspectionsRouteImport } from './routes/_app.inspections'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppAuditRouteImport } from './routes/_app.audit'
 import { Route as AppTreesIndexRouteImport } from './routes/_app.trees.index'
+import { Route as AppTasksIndexRouteImport } from './routes/_app.tasks.index'
 import { Route as AppTagsIndexRouteImport } from './routes/_app.tags.index'
 import { Route as AppRegionsIndexRouteImport } from './routes/_app.regions.index'
 import { Route as AppUsersAssignTaskRouteImport } from './routes/_app.users.assign-task'
 import { Route as AppUsersAddUserRouteImport } from './routes/_app.users.add-user'
 import { Route as AppTreesRegisterRouteImport } from './routes/_app.trees.register'
 import { Route as AppTreesTagIdRouteImport } from './routes/_app.trees.$tagId'
+import { Route as AppTasksTaskIdRouteImport } from './routes/_app.tasks.$taskId'
 import { Route as AppTagsAssignRouteImport } from './routes/_app.tags.assign'
 import { Route as AppRegionsRegisterRouteImport } from './routes/_app.regions.register'
 import { Route as AppRegionsIdRouteImport } from './routes/_app.regions.$id'
@@ -51,11 +52,6 @@ const IndexRoute = IndexRouteImport.update({
 const AppUsersRoute = AppUsersRouteImport.update({
   id: '/users',
   path: '/users',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppTasksRoute = AppTasksRouteImport.update({
-  id: '/tasks',
-  path: '/tasks',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTagsRoute = AppTagsRouteImport.update({
@@ -108,6 +104,11 @@ const AppTreesIndexRoute = AppTreesIndexRouteImport.update({
   path: '/trees/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTasksIndexRoute = AppTasksIndexRouteImport.update({
+  id: '/tasks/',
+  path: '/tasks/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTagsIndexRoute = AppTagsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -138,6 +139,11 @@ const AppTreesTagIdRoute = AppTreesTagIdRouteImport.update({
   path: '/trees/$tagId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTasksTaskIdRoute = AppTasksTaskIdRouteImport.update({
+  id: '/tasks/$taskId',
+  path: '/tasks/$taskId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTagsAssignRoute = AppTagsAssignRouteImport.update({
   id: '/assign',
   path: '/assign',
@@ -166,17 +172,18 @@ export interface FileRoutesByFullPath {
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/tags': typeof AppTagsRouteWithChildren
-  '/tasks': typeof AppTasksRoute
   '/users': typeof AppUsersRouteWithChildren
   '/regions/$id': typeof AppRegionsIdRoute
   '/regions/register': typeof AppRegionsRegisterRoute
   '/tags/assign': typeof AppTagsAssignRoute
+  '/tasks/$taskId': typeof AppTasksTaskIdRoute
   '/trees/$tagId': typeof AppTreesTagIdRoute
   '/trees/register': typeof AppTreesRegisterRoute
   '/users/add-user': typeof AppUsersAddUserRoute
   '/users/assign-task': typeof AppUsersAssignTaskRoute
   '/regions/': typeof AppRegionsIndexRoute
   '/tags/': typeof AppTagsIndexRoute
+  '/tasks/': typeof AppTasksIndexRoute
   '/trees/': typeof AppTreesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -190,17 +197,18 @@ export interface FileRoutesByTo {
   '/notifications': typeof AppNotificationsRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
-  '/tasks': typeof AppTasksRoute
   '/users': typeof AppUsersRouteWithChildren
   '/regions/$id': typeof AppRegionsIdRoute
   '/regions/register': typeof AppRegionsRegisterRoute
   '/tags/assign': typeof AppTagsAssignRoute
+  '/tasks/$taskId': typeof AppTasksTaskIdRoute
   '/trees/$tagId': typeof AppTreesTagIdRoute
   '/trees/register': typeof AppTreesRegisterRoute
   '/users/add-user': typeof AppUsersAddUserRoute
   '/users/assign-task': typeof AppUsersAssignTaskRoute
   '/regions': typeof AppRegionsIndexRoute
   '/tags': typeof AppTagsIndexRoute
+  '/tasks': typeof AppTasksIndexRoute
   '/trees': typeof AppTreesIndexRoute
 }
 export interface FileRoutesById {
@@ -217,17 +225,18 @@ export interface FileRoutesById {
   '/_app/reports': typeof AppReportsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/tags': typeof AppTagsRouteWithChildren
-  '/_app/tasks': typeof AppTasksRoute
   '/_app/users': typeof AppUsersRouteWithChildren
   '/_app/regions/$id': typeof AppRegionsIdRoute
   '/_app/regions/register': typeof AppRegionsRegisterRoute
   '/_app/tags/assign': typeof AppTagsAssignRoute
+  '/_app/tasks/$taskId': typeof AppTasksTaskIdRoute
   '/_app/trees/$tagId': typeof AppTreesTagIdRoute
   '/_app/trees/register': typeof AppTreesRegisterRoute
   '/_app/users/add-user': typeof AppUsersAddUserRoute
   '/_app/users/assign-task': typeof AppUsersAssignTaskRoute
   '/_app/regions/': typeof AppRegionsIndexRoute
   '/_app/tags/': typeof AppTagsIndexRoute
+  '/_app/tasks/': typeof AppTasksIndexRoute
   '/_app/trees/': typeof AppTreesIndexRoute
 }
 export interface FileRouteTypes {
@@ -244,17 +253,18 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/tags'
-    | '/tasks'
     | '/users'
     | '/regions/$id'
     | '/regions/register'
     | '/tags/assign'
+    | '/tasks/$taskId'
     | '/trees/$tagId'
     | '/trees/register'
     | '/users/add-user'
     | '/users/assign-task'
     | '/regions/'
     | '/tags/'
+    | '/tasks/'
     | '/trees/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -268,17 +278,18 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/reports'
     | '/settings'
-    | '/tasks'
     | '/users'
     | '/regions/$id'
     | '/regions/register'
     | '/tags/assign'
+    | '/tasks/$taskId'
     | '/trees/$tagId'
     | '/trees/register'
     | '/users/add-user'
     | '/users/assign-task'
     | '/regions'
     | '/tags'
+    | '/tasks'
     | '/trees'
   id:
     | '__root__'
@@ -294,17 +305,18 @@ export interface FileRouteTypes {
     | '/_app/reports'
     | '/_app/settings'
     | '/_app/tags'
-    | '/_app/tasks'
     | '/_app/users'
     | '/_app/regions/$id'
     | '/_app/regions/register'
     | '/_app/tags/assign'
+    | '/_app/tasks/$taskId'
     | '/_app/trees/$tagId'
     | '/_app/trees/register'
     | '/_app/users/add-user'
     | '/_app/users/assign-task'
     | '/_app/regions/'
     | '/_app/tags/'
+    | '/_app/tasks/'
     | '/_app/trees/'
   fileRoutesById: FileRoutesById
 }
@@ -342,13 +354,6 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/users'
       preLoaderRoute: typeof AppUsersRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/tasks': {
-      id: '/_app/tasks'
-      path: '/tasks'
-      fullPath: '/tasks'
-      preLoaderRoute: typeof AppTasksRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tags': {
@@ -421,6 +426,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTreesIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tasks/': {
+      id: '/_app/tasks/'
+      path: '/tasks'
+      fullPath: '/tasks/'
+      preLoaderRoute: typeof AppTasksIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/tags/': {
       id: '/_app/tags/'
       path: '/'
@@ -461,6 +473,13 @@ declare module '@tanstack/react-router' {
       path: '/trees/$tagId'
       fullPath: '/trees/$tagId'
       preLoaderRoute: typeof AppTreesTagIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/tasks/$taskId': {
+      id: '/_app/tasks/$taskId'
+      path: '/tasks/$taskId'
+      fullPath: '/tasks/$taskId'
+      preLoaderRoute: typeof AppTasksTaskIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tags/assign': {
@@ -524,13 +543,14 @@ interface AppRouteChildren {
   AppReportsRoute: typeof AppReportsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTagsRoute: typeof AppTagsRouteWithChildren
-  AppTasksRoute: typeof AppTasksRoute
   AppUsersRoute: typeof AppUsersRouteWithChildren
   AppRegionsIdRoute: typeof AppRegionsIdRoute
   AppRegionsRegisterRoute: typeof AppRegionsRegisterRoute
+  AppTasksTaskIdRoute: typeof AppTasksTaskIdRoute
   AppTreesTagIdRoute: typeof AppTreesTagIdRoute
   AppTreesRegisterRoute: typeof AppTreesRegisterRoute
   AppRegionsIndexRoute: typeof AppRegionsIndexRoute
+  AppTasksIndexRoute: typeof AppTasksIndexRoute
   AppTreesIndexRoute: typeof AppTreesIndexRoute
 }
 
@@ -544,13 +564,14 @@ const AppRouteChildren: AppRouteChildren = {
   AppReportsRoute: AppReportsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTagsRoute: AppTagsRouteWithChildren,
-  AppTasksRoute: AppTasksRoute,
   AppUsersRoute: AppUsersRouteWithChildren,
   AppRegionsIdRoute: AppRegionsIdRoute,
   AppRegionsRegisterRoute: AppRegionsRegisterRoute,
+  AppTasksTaskIdRoute: AppTasksTaskIdRoute,
   AppTreesTagIdRoute: AppTreesTagIdRoute,
   AppTreesRegisterRoute: AppTreesRegisterRoute,
   AppRegionsIndexRoute: AppRegionsIndexRoute,
+  AppTasksIndexRoute: AppTasksIndexRoute,
   AppTreesIndexRoute: AppTreesIndexRoute,
 }
 
