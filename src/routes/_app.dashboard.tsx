@@ -1,136 +1,552 @@
+import React, { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageHeader } from "@/components/app-shell";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Trees, MapPinned, Tag as TagIcon, AlertTriangle, ArrowUpRight, ArrowDownRight } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Trees,
+  MapPinned,
+  Tag as TagIcon,
+  AlertTriangle,
+  ArrowUpRight,
+  ArrowDownRight,
+  Activity,
+  ShieldCheck,
+  Radio,
+  FileSpreadsheet,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  CheckCircle2,
+  Clock,
+  UserCheck,
+  TrendingUp,
+} from "lucide-react";
 import { trees, regions, kpis, audit, notifications } from "@/lib/mock/data";
-import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, LineChart, Line, PieChart, Pie, Cell, CartesianGrid } from "recharts";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  ResponsiveContainer,
+  Tooltip,
+  LineChart,
+  Line,
+  AreaChart,
+  Area,
+  PieChart,
+  Pie,
+  Cell,
+  CartesianGrid,
+} from "recharts";
 import { format } from "date-fns";
 
 export const Route = createFileRoute("/_app/dashboard")({
-  head: () => ({ meta: [{ title: "Dashboard — Timber Traceability" }] }),
+  head: () => ({ meta: [{ title: "Enterprise Command Dashboard — Timber Traceability" }] }),
   component: Dashboard,
 });
 
-function KpiCard({ label, value, icon: Icon, delta, up }: { label: string; value: string; icon: any; delta: string; up?: boolean }) {
-  return (
-    <Card className="glass-card shadow-2xs rounded-xl">
-      <CardContent className="p-3">
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</div>
-            <div className="mt-1 font-display text-2xl font-extrabold tracking-tight">{value}</div>
+// Custom Tooltip for Charts
+const CustomTooltip = ({ active, payload, label }: any) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="rounded-xl border border-emerald-500/30 bg-card/95 p-3 shadow-2xl backdrop-blur-xl text-xs">
+        <div className="font-bold text-foreground border-b border-border/50 pb-1 mb-1.5 flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          {label}
+        </div>
+        {payload.map((item: any, i: number) => (
+          <div key={i} className="flex items-center justify-between gap-4 py-0.5 font-medium">
+            <span className="text-muted-foreground flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: item.color || item.fill }} />
+              {item.name}:
+            </span>
+            <span className="font-display font-extrabold text-foreground tabular-nums">
+              {item.value.toLocaleString()}
+            </span>
           </div>
-          <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary"><Icon className="h-4.5 w-4.5" /></div>
+        ))}
+      </div>
+    );
+  }
+  return null;
+};
+
+function KpiCard({
+  label,
+  value,
+  icon: Icon,
+  delta,
+  up,
+  gradient,
+  iconBg,
+  subtext,
+}: {
+  label: string;
+  value: string;
+  icon: any;
+  delta: string;
+  up?: boolean;
+  gradient?: string;
+  iconBg: string;
+  subtext: string;
+}) {
+  return (
+    <Card className="group relative overflow-hidden rounded-2xl bg-white dark:bg-card border border-border/70 p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-emerald-500/40">
+      <div className="relative z-10 flex items-start justify-between">
+        <div>
+          <div className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground/90 font-mono">
+            {label}
+          </div>
+          <div className="mt-1.5 font-display text-3xl font-black tracking-tight text-foreground sm:text-4xl">
+            {value}
+          </div>
         </div>
-        <div className={`mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium ${up ? "text-primary" : "text-destructive"}`}>
-          {up ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />} {delta}
+        <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl ${iconBg} border border-white/10 shadow-md transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3`}>
+          <Icon className="h-6 w-6" />
         </div>
-      </CardContent>
+      </div>
+
+      <div className="relative z-10 mt-3 flex items-center justify-between border-t border-border/40 pt-2.5">
+        <span className={`inline-flex items-center gap-1 text-xs font-bold ${up ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+          {up ? <ArrowUpRight className="h-3.5 w-3.5 stroke-[2.5]" /> : <ArrowDownRight className="h-3.5 w-3.5 stroke-[2.5]" />}
+          {delta}
+        </span>
+        <span className="text-[11px] font-medium text-muted-foreground truncate max-w-[140px]">
+          {subtext}
+        </span>
+      </div>
     </Card>
   );
 }
 
 function Dashboard() {
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    setTimeout(() => setRefreshing(false), 800);
+  };
+
   const byRegion = regions.slice(0, 8).map((r) => ({
     name: r.name.split(" ")[0],
     trees: trees.filter((t) => t.regionId === r.id).length,
+    inspections: Math.floor(trees.filter((t) => t.regionId === r.id).length * 0.15),
   }));
-  const byStatus = ["Active", "Under Inspection", "Harvested", "Archived"].map((s) => ({
-    name: s, value: trees.filter((t) => t.status === s).length,
-  }));
-  const colors = ["#22c55e", "#f59e0b", "#a16207", "#64748b"];
+
+  const byStatus = [
+    { name: "Active", value: trees.filter((t) => t.status === "Active").length, color: "#10b981", desc: "Monitored healthy trees" },
+    { name: "Under Inspection", value: trees.filter((t) => t.status === "Under Inspection").length, color: "#0ea5e9", desc: "Field officer verification" },
+    { name: "Harvested", value: trees.filter((t) => t.status === "Harvested").length, color: "#f59e0b", desc: "Approved felling & transit" },
+    { name: "Archived", value: trees.filter((t) => t.status === "Archived").length, color: "#64748b", desc: "Retired from active UHF scans" },
+  ];
+
   const trend = Array.from({ length: 12 }, (_, i) => ({
     month: format(new Date(2026, i, 1), "MMM"),
-    inspections: 30 + Math.round(Math.sin(i / 2) * 12 + i * 1.5),
+    inspections: 35 + Math.round(Math.sin(i / 1.8) * 14 + i * 2.2),
+    tagsRegistered: 120 + Math.round(Math.cos(i / 2) * 20 + i * 8),
   }));
 
+  const liveUhfFeed = [
+    { id: "LOG-901", tag: "TAG-2026-88120", location: "Dehradun Forest Division", officer: "Rajesh Kumar (RO)", status: "Verified OK", time: "12 secs ago", rssi: "-54 dBm" },
+    { id: "LOG-902", tag: "TAG-2026-71044", location: "Corbett Buffer Zone B", officer: "Anita Sharma (DFO)", status: "Transit Check", time: "48 secs ago", rssi: "-61 dBm" },
+    { id: "LOG-903", tag: "TAG-2026-99301", location: "Haridwar Depot Gate 2", officer: "Vikram Singh (Guard)", status: "Scan Synced", time: "2 mins ago", rssi: "-58 dBm" },
+    { id: "LOG-904", tag: "TAG-2026-34011", location: "Nainital Highlands Sec 4", officer: "Sunita Verma (RO)", status: "Verified OK", time: "5 mins ago", rssi: "-52 dBm" },
+  ];
+
   return (
-    <div className="space-y-3">
-      <PageHeader title="Dashboard" description="Live snapshot of the registry, regions and field activity." />
-      <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Total Trees" value={kpis.totalTrees.toLocaleString()} icon={Trees} delta="+1.2% vs last week" up />
-        <KpiCard label="Forest Regions" value={String(kpis.totalRegions)} icon={MapPinned} delta="2 newly mapped" up />
-        <KpiCard label="Active Tree Tags" value={kpis.activeTags.toLocaleString()} icon={TagIcon} delta="98.0% coverage" up />
-        <KpiCard label="Needing Inspection" value={String(kpis.pendingInspections)} icon={AlertTriangle} delta="+18 overdue" />
+    <div className="space-y-6 pb-8">
+      {/* 1. HERO COMMAND BANNER */}
+      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-white dark:bg-card p-6 text-foreground shadow-sm">
+        {/* Subtle top accent border */}
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600" />
+        
+        <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider">
+                <Sparkles className="mr-1.5 h-3 w-3 inline text-emerald-600 dark:text-emerald-400 animate-pulse" /> Enterprise Command Center
+              </Badge>
+              <Badge className="bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/30 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-teal-500 animate-ping" /> API Gateway Online
+              </Badge>
+            </div>
+            <h1 className="font-display text-2xl font-black tracking-tight text-foreground sm:text-3xl lg:text-4xl">
+              Forest & Timber Registry Live Matrix
+            </h1>
+            <p className="text-sm font-medium text-muted-foreground sm:text-base">
+              Real-time synchronization with UHF Chainway C72 mobile readers, departmental quotas, and cryptographic audit trails across Uttarakhand.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <Button
+              asChild
+              size="sm"
+              className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-md transition-all hover:scale-105"
+            >
+              <Link to="/trees/register">
+                <Plus className="mr-1.5 h-4 w-4" /> Register Tree
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="border border-emerald-600/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/20 font-semibold rounded-xl"
+            >
+              <Link to="/tags/assign">
+                <TagIcon className="mr-1.5 h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Assign Quota
+              </Link>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleRefresh}
+              className="text-foreground hover:bg-muted rounded-xl px-3 border border-border/70"
+            >
+              <RefreshCw className={`mr-1.5 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /> Refresh Feed
+            </Button>
+          </div>
+        </div>
+
+        {/* Quick Stats Ticker Footer inside Hero */}
+        <div className="relative z-10 mt-6 grid grid-cols-2 gap-3 border-t border-border/60 pt-4 sm:grid-cols-4 lg:gap-6">
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg bg-emerald-500/15 p-2 text-emerald-600 dark:text-emerald-400"><Activity className="h-5 w-5" /></div>
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">System Latency</div>
+              <div className="text-sm font-extrabold font-mono text-foreground">18 ms (TLS 1.3)</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg bg-teal-500/15 p-2 text-teal-600 dark:text-teal-400"><Radio className="h-5 w-5" /></div>
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">UHF Scanners</div>
+              <div className="text-sm font-extrabold font-mono text-foreground">42 C72 Active</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg bg-blue-500/15 p-2 text-blue-600 dark:text-blue-400"><UserCheck className="h-5 w-5" /></div>
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Field Officers</div>
+              <div className="text-sm font-extrabold font-mono text-foreground">68 Departmental</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg bg-amber-500/15 p-2 text-amber-600 dark:text-amber-400"><ShieldCheck className="h-5 w-5" /></div>
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Registry Integrity</div>
+              <div className="text-sm font-extrabold font-mono text-emerald-600 dark:text-emerald-400">100% Cryptographic</div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div className="grid gap-2.5 lg:grid-cols-3">
-        <Card className="lg:col-span-2 glass-card rounded-xl">
-          <CardHeader className="py-2.5 px-4"><CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Trees by Region</CardTitle></CardHeader>
-          <CardContent className="h-60 px-4 pb-3">
+      {/* 2. PRO KPI TELEMETRY CARDS */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          label="Total Trees Tracked"
+          value={kpis.totalTrees.toLocaleString()}
+          icon={Trees}
+          delta="+1.2% vs last week"
+          up
+          gradient="bg-emerald-500"
+          iconBg="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+          subtext="Across all 18 ranges"
+        />
+        <KpiCard
+          label="Mapped Forest Regions"
+          value={String(kpis.totalRegions)}
+          icon={MapPinned}
+          delta="2 new buffer zones"
+          up
+          gradient="bg-blue-500"
+          iconBg="bg-blue-500/15 text-blue-600 dark:text-blue-400"
+          subtext="GPS polygon verified"
+        />
+        <KpiCard
+          label="Active UHF Tree Tags"
+          value={kpis.activeTags.toLocaleString()}
+          icon={TagIcon}
+          delta="98.0% quota deployed"
+          up
+          gradient="bg-purple-500"
+          iconBg="bg-purple-500/15 text-purple-600 dark:text-purple-400"
+          subtext="860-960 MHz EPC Gen2"
+        />
+        <KpiCard
+          label="Pending Inspections"
+          value={String(kpis.pendingInspections)}
+          icon={AlertTriangle}
+          delta="+18 overdue tickets"
+          gradient="bg-amber-500"
+          iconBg="bg-amber-500/15 text-amber-600 dark:text-amber-400"
+          subtext="Requires RO clearance"
+        />
+      </div>
+
+      {/* 3. CHARTS GRID */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* Bar Chart: Trees by Region */}
+        <Card className="bg-white dark:bg-card lg:col-span-2 rounded-2xl border border-border/70 shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between py-4 px-5 border-b border-border/40">
+            <div>
+              <CardTitle className="font-display text-base font-extrabold tracking-tight text-foreground flex items-center gap-2">
+                <Trees className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400" />
+                Regional Distribution & Inspection Load
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground mt-0.5">
+                Comparison of registered flora vs. active field verification tickets per range
+              </CardDescription>
+            </div>
+            <Badge variant="outline" className="text-xs font-mono border-emerald-500/30 text-emerald-600 dark:text-emerald-400">
+              Live GIS Sync
+            </Badge>
+          </CardHeader>
+          <CardContent className="h-72 p-4">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={byRegion}>
-                <CartesianGrid stroke="currentColor" strokeOpacity={0.08} vertical={false} />
-                <XAxis dataKey="name" stroke="currentColor" fontSize={10} tickLine={false} axisLine={false} />
-                <YAxis stroke="currentColor" fontSize={10} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 11 }} />
-                <Bar dataKey="trees" fill="#22c55e" radius={[4, 4, 0, 0]} />
+              <BarChart data={byRegion} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="barTrees" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.9} />
+                    <stop offset="100%" stopColor="#047857" stopOpacity={0.7} />
+                  </linearGradient>
+                  <linearGradient id="barInspections" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.9} />
+                    <stop offset="100%" stopColor="#d97706" stopOpacity={0.7} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="currentColor" strokeOpacity={0.06} vertical={false} />
+                <XAxis dataKey="name" stroke="currentColor" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke="currentColor" fontSize={11} tickLine={false} axisLine={false} />
+                <Tooltip content={<CustomTooltip />} />
+                <Bar dataKey="trees" name="Registered Trees" fill="url(#barTrees)" radius={[6, 6, 0, 0]} barSize={22} />
+                <Bar dataKey="inspections" name="Pending Verifications" fill="url(#barInspections)" radius={[6, 6, 0, 0]} barSize={16} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
-        <Card className="glass-card rounded-xl">
-          <CardHeader className="py-2.5 px-4"><CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Status Mix</CardTitle></CardHeader>
-          <CardContent className="h-60 px-4 pb-3">
-            <ResponsiveContainer width="100%" height="75%">
-              <PieChart>
-                <Pie data={byStatus} dataKey="value" innerRadius={42} outerRadius={70} paddingAngle={2}>
-                  {byStatus.map((_, i) => <Cell key={i} fill={colors[i]} />)}
-                </Pie>
-                <Tooltip contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 11 }} />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="mt-1 grid grid-cols-2 gap-1 text-[11px] font-semibold">
-              {byStatus.map((s, i) => (
-                <div key={s.name} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: colors[i] }} /> {s.name}</div>
-              ))}
+
+        {/* Donut Chart: Status Mix */}
+        <Card className="bg-white dark:bg-card rounded-2xl border border-border/70 shadow-sm flex flex-col justify-between">
+          <CardHeader className="py-4 px-5 border-b border-border/40">
+            <CardTitle className="font-display text-base font-extrabold tracking-tight text-foreground flex items-center gap-2">
+              <PieChart className="h-4.5 w-4.5 text-blue-600 dark:text-blue-400" />
+              Status Lifecycle Mix
+            </CardTitle>
+            <CardDescription className="text-xs text-muted-foreground mt-0.5">
+              Current state of tagged timber across divisions
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex-1 flex flex-col justify-between p-4">
+            <div className="h-48 w-full relative">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={byStatus}
+                    dataKey="value"
+                    innerRadius={50}
+                    outerRadius={75}
+                    paddingAngle={4}
+                    stroke="none"
+                  >
+                    {byStatus.map((s, i) => (
+                      <Cell key={i} fill={s.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip content={<CustomTooltip />} />
+                </PieChart>
+              </ResponsiveContainer>
+              {/* Inner Center Label */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-widest">Total</span>
+                <span className="font-display text-xl font-black text-foreground">25.4K</span>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-border/40">
+              {byStatus.map((s) => {
+                const percent = ((s.value / trees.length) * 100).toFixed(1);
+                return (
+                  <div key={s.name} className="flex items-center justify-between text-xs font-semibold">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: s.color }} />
+                      <span className="text-foreground">{s.name}</span>
+                    </div>
+                    <div className="flex items-center gap-2 font-mono">
+                      <span className="text-muted-foreground">{s.value}</span>
+                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                        {percent}%
+                      </Badge>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <div className="grid gap-2.5 lg:grid-cols-3">
-        <Card className="lg:col-span-2 glass-card rounded-xl">
-          <CardHeader className="py-2.5 px-4"><CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Inspections — Last 12 months</CardTitle></CardHeader>
-          <CardContent className="h-56 px-4 pb-3">
+      {/* 4. SECOND ROW CHARTS & TELEMETRY */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* Area Chart: 12 Month Trend */}
+        <Card className="bg-white dark:bg-card lg:col-span-2 rounded-2xl border border-border/70 shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between py-4 px-5 border-b border-border/40">
+            <div>
+              <CardTitle className="font-display text-base font-extrabold tracking-tight text-foreground flex items-center gap-2">
+                <TrendingUp className="h-4.5 w-4.5 text-teal-600 dark:text-teal-400" />
+                12-Month Field Activity & Tag Deployment
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground mt-0.5">
+                Monthly trends of RFID tag registrations vs completed forest inspection logs
+              </CardDescription>
+            </div>
+            <Badge className="bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30 text-xs font-mono">
+              FY 2025-2026
+            </Badge>
+          </CardHeader>
+          <CardContent className="h-64 p-4">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={trend}>
-                <CartesianGrid stroke="currentColor" strokeOpacity={0.08} vertical={false} />
-                <XAxis dataKey="month" stroke="currentColor" fontSize={10} tickLine={false} axisLine={false} />
-                <YAxis stroke="currentColor" fontSize={10} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={{ background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 11 }} />
-                <Line type="monotone" dataKey="inspections" stroke="#22c55e" strokeWidth={2.5} dot={false} />
-              </LineChart>
+              <AreaChart data={trend} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="areaTags" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#0ea5e9" stopOpacity={0.4} />
+                    <stop offset="100%" stopColor="#0ea5e9" stopOpacity={0.0} />
+                  </linearGradient>
+                  <linearGradient id="areaInspections" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.4} />
+                    <stop offset="100%" stopColor="#10b981" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="currentColor" strokeOpacity={0.06} vertical={false} />
+                <XAxis dataKey="month" stroke="currentColor" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke="currentColor" fontSize={11} tickLine={false} axisLine={false} />
+                <Tooltip content={<CustomTooltip />} />
+                <Area type="monotone" dataKey="tagsRegistered" name="Tags Registered" stroke="#0ea5e9" strokeWidth={3} fillOpacity={1} fill="url(#areaTags)" />
+                <Area type="monotone" dataKey="inspections" name="Inspections Completed" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#areaInspections)" />
+              </AreaChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
-        <Card className="glass-card rounded-xl">
-          <CardHeader className="py-2.5 px-4"><CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Alerts</CardTitle></CardHeader>
-          <CardContent className="space-y-2 px-3 pb-3">
-            {notifications.slice(0, 4).map((n) => (
-              <Link key={n.id} to="/notifications" className="block rounded-lg border border-border/60 p-2 hover:bg-muted/40 transition-colors">
-                <div className="text-[10px] font-bold text-primary uppercase tracking-wider">{n.kind}</div>
-                <div className="text-xs font-medium line-clamp-1">{n.message}</div>
-                <div className="text-[9px] text-muted-foreground mt-0.5">{format(new Date(n.at), "PP p")}</div>
-              </Link>
+
+        {/* Live Hardware UHF Stream Card */}
+        <Card className="bg-white dark:bg-card rounded-2xl border border-border/70 shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between py-4 px-5 border-b border-border/40">
+            <div>
+              <CardTitle className="font-display text-base font-extrabold tracking-tight text-foreground flex items-center gap-2">
+                <Radio className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400 animate-pulse" />
+                Live UHF Scanner Feed
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground mt-0.5">
+                Real-time EPC Gen2 scans from field hardware
+              </CardDescription>
+            </div>
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
+          </CardHeader>
+          <CardContent className="p-4 space-y-2.5">
+            {liveUhfFeed.map((item) => (
+              <div key={item.id} className="rounded-xl border border-border/50 bg-card/60 p-2.5 text-xs transition-colors hover:border-emerald-500/40 hover:bg-muted/30">
+                <div className="flex items-center justify-between font-mono font-bold text-foreground">
+                  <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> {item.tag}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">{item.time}</span>
+                </div>
+                <div className="mt-1 font-semibold text-foreground line-clamp-1">
+                  {item.location}
+                </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                  <span>Officer: <strong className="text-foreground/90">{item.officer}</strong></span>
+                  <Badge variant="outline" className="text-[9px] font-mono border-border/60 px-1 py-0">
+                    {item.rssi}
+                  </Badge>
+                </div>
+              </div>
             ))}
           </CardContent>
         </Card>
       </div>
 
-      <Card className="glass-card rounded-xl">
-        <CardHeader className="py-2.5 px-4"><CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Recent Activity</CardTitle></CardHeader>
-        <CardContent className="px-4 pb-3">
-          <ul className="divide-y divide-border/40">
-            {audit.slice(0, 6).map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs">
-                <div className="min-w-0"><span className="font-bold text-foreground">{a.user}</span> <span className="text-muted-foreground">{a.action.toLowerCase()}</span> <span className="text-muted-foreground">in</span> <span className="font-semibold text-emerald-600 dark:text-emerald-400">{a.module}</span></div>
-                <div className="text-[10px] text-muted-foreground font-mono">{format(new Date(a.at), "PP p")}</div>
-              </li>
+      {/* 5. BOTTOM SECTION: SYSTEM AUDIT & QUICK ALERTS */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="bg-white dark:bg-card rounded-2xl border border-border/70 shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between py-4 px-5 border-b border-border/40">
+            <div>
+              <CardTitle className="font-display text-base font-extrabold tracking-tight text-foreground flex items-center gap-2">
+                <Clock className="h-4.5 w-4.5 text-amber-600 dark:text-amber-400" />
+                System Audit & Chain of Custody
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground mt-0.5">
+                Recent administrative mutations & role actions
+              </CardDescription>
+            </div>
+            <Button asChild variant="ghost" size="sm" className="text-xs font-semibold text-primary">
+              <Link to="/audit">View All Audit Logs →</Link>
+            </Button>
+          </CardHeader>
+          <CardContent className="p-4">
+            <ul className="space-y-2.5">
+              {audit.slice(0, 5).map((a) => (
+                <li key={a.id} className="flex items-center justify-between rounded-xl border border-border/40 bg-muted/20 p-2.5 text-xs">
+                  <div className="space-y-0.5 min-w-0 pr-2">
+                    <div className="font-bold text-foreground flex items-center gap-2">
+                      <span>{a.user}</span>
+                      <Badge variant="secondary" className="text-[9px] px-1.5 py-0 uppercase font-mono">
+                        {a.action}
+                      </Badge>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Module: <strong className="text-emerald-600 dark:text-emerald-400">{a.module}</strong> • ID: <span className="font-mono">{a.target || "N/A"}</span>
+                    </div>
+                  </div>
+                  <div className="text-[10px] font-mono text-muted-foreground shrink-0 text-right">
+                    {format(new Date(a.at), "p")}
+                    <div className="text-[9px]">{format(new Date(a.at), "MMM d")}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-white dark:bg-card rounded-2xl border border-border/70 shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between py-4 px-5 border-b border-border/40">
+            <div>
+              <CardTitle className="font-display text-base font-extrabold tracking-tight text-foreground flex items-center gap-2">
+                <AlertTriangle className="h-4.5 w-4.5 text-rose-600 dark:text-rose-400" />
+                Operational Alerts & Notifications
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground mt-0.5">
+                Critical priority field actions requiring departmental review
+              </CardDescription>
+            </div>
+            <Button asChild variant="ghost" size="sm" className="text-xs font-semibold text-primary">
+              <Link to="/notifications">All Notifications →</Link>
+            </Button>
+          </CardHeader>
+          <CardContent className="p-4 space-y-2.5">
+            {notifications.slice(0, 5).map((n) => (
+              <Link
+                key={n.id}
+                to="/notifications"
+                className="block rounded-xl border border-border/50 bg-card/60 p-3 hover:bg-muted/40 transition-all hover:border-rose-500/40 text-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-rose-600 dark:text-rose-400 uppercase tracking-wider text-[10px] font-mono flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                    {n.kind}
+                  </span>
+                  <span className="text-[10px] font-mono text-muted-foreground">{format(new Date(n.at), "PP p")}</span>
+                </div>
+                <div className="mt-1 font-semibold text-foreground line-clamp-1">
+                  {n.message}
+                </div>
+              </Link>
             ))}
-          </ul>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

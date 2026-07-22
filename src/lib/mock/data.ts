@@ -1,7 +1,7 @@
 import type { LatLngExpression } from "leaflet";
 
 export type TreeStatus = "Active" | "Under Inspection" | "Harvested" | "Archived";
-export type Role = "Super Admin" | "Forest Administrator" | "Forest Officer" | "Inspector" | "Viewer";
+export type Role = "Super Admin" | "Forest Administrator" | "Forest Officer" | "Inspector" | "Viewer" | "USER" | "ADMIN" | string;
 
 export interface Region {
   id: string;
@@ -286,6 +286,19 @@ export const audit: AuditEntry[] = Array.from({ length: 120 }, (_, i) => ({
   at: new Date(Date.now() - i * 1000 * 60 * 37).toISOString(),
   ip: `10.${10 + (i % 200)}.${i % 255}.${(i * 7) % 255}`,
 }));
+
+export function addAuditEntry(entry: { user: string; action: string; module: string; ip?: string }) {
+  const newAudit: AuditEntry = {
+    id: `AUD-${String(audit.length + 1).padStart(6, "0")}`,
+    user: entry.user,
+    action: entry.action,
+    module: entry.module,
+    at: new Date().toISOString(),
+    ip: entry.ip || "10.10.15.24",
+  };
+  audit.unshift(newAudit);
+  return newAudit;
+}
 
 export const notifications: NotificationItem[] = [
   { id: "N1", kind: "Missing Tag", message: "Tag TAG-2025-000128 not detected in last sweep", at: new Date(Date.now() - 3600e3).toISOString(), read: false },

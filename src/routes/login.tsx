@@ -55,44 +55,24 @@ function LoginPage() {
       let data: any = null;
       let responseOk = false;
 
-      // 1. Try via Vite proxy first (`/api/evanya/auth/signin`) to avoid browser CORS errors
+      // 1. Query direct API endpoint only (`https://hirectx.com/evanya/api/auth/signin`)
       try {
-        const proxyRes = await fetch("/api/evanya/auth/signin", {
+        const directRes = await fetch("https://hirectx.com/evanya/api/auth/signin", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ phone: phone.trim(), password }),
         });
-        if (proxyRes.ok) {
-          data = await proxyRes.json();
+        if (directRes.ok) {
+          data = await directRes.json();
           responseOk = true;
-        } else {
-          // If proxy returned JSON error, capture it
-          try { data = await proxyRes.json(); } catch {}
+        } else if (!data) {
+          try { data = await directRes.json(); } catch {}
         }
-      } catch (proxyError) {
-        // Proxy failed or not available, try direct API endpoint
+      } catch (directError) {
+        // Direct fetch blocked (e.g. CORS or network error)
       }
 
-      // 2. Try direct API endpoint if proxy didn't succeed
-      if (!responseOk) {
-        try {
-          const directRes = await fetch("https://hirectx.com/evanya/api/auth/signin", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ phone: phone.trim(), password }),
-          });
-          if (directRes.ok) {
-            data = await directRes.json();
-            responseOk = true;
-          } else if (!data) {
-            try { data = await directRes.json(); } catch {}
-          }
-        } catch (directError) {
-          // Direct fetch also blocked (e.g. CORS 500 from backend)
-        }
-      }
-
-      // 3. If API auth succeeded via Proxy or Direct
+      // 2. If API auth succeeded via Direct endpoint
       if (responseOk && data?.token) {
         let userRole: Role = role;
         if (data.user?.role === "ADMIN") userRole = "Super Admin";

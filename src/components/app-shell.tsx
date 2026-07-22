@@ -7,7 +7,7 @@ import {
 import {
   LayoutDashboard, Trees, MapPinned, PlusCircle, Tag, ClipboardCheck, Truck,
   Map, FileBarChart, Users, ScrollText, Settings, LogOut, Bell, Sun, Moon,
-  Search, TreePine,
+  Search, TreePine, ClipboardList,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,12 +24,13 @@ import UttarakhandLogo from "@/assets/uttarakhand-logo.png";
 
 const nav = [
   { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
-  { to: "/trees", icon: Trees, label: "Tree Registry" },
-  { to: "/regions", icon: MapPinned, label: "Forest Regions" },
-  { to: "/trees/register", icon: PlusCircle, label: "Tree Registration" },
-  { to: "/tags", icon: Tag, label: "Tag Management" },
-  { to: "/inspections", icon: ClipboardCheck, label: "Inspections" },
-  { to: "/movements", icon: Truck, label: "Timber Movement" },
+  { to: "/tasks", icon: ClipboardList, label: "View Task" },
+  // { to: "/trees", icon: Trees, label: "Tree Registry" },
+  // { to: "/regions", icon: MapPinned, label: "Forest Regions" },
+  // { to: "/trees/register", icon: PlusCircle, label: "Tree Registration" },
+  // { to: "/tags", icon: Tag, label: "Tag Management" },
+  // { to: "/inspections", icon: ClipboardCheck, label: "Inspections" },
+  // { to: "/movements", icon: Truck, label: "Timber Movement" },
   { to: "/map", icon: Map, label: "Forest Map" },
   { to: "/reports", icon: FileBarChart, label: "Reports" },
 ];
@@ -61,7 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <img
                 src={UttarakhandLogo}
                 alt="Uttarakhand Government Emblem"
-                className="w-10 h-auto object-contain transition-all duration-200 group-data-[collapsible=icon]:!w-6 group-data-[collapsible=icon]:!h-6"
+                className="w-10 h-auto object-contain transition-all duration-200 group-data-[collapsible=icon]:!w-7 group-data-[collapsible=icon]:!h-7"
               />
             </div>
             <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
@@ -81,30 +82,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </SidebarHeader>
 
-        <SidebarContent className="px-2 py-0.5">
-          <SidebarGroup>
-            <SidebarGroupLabel className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground/80 px-2 mb-0.5">
+        <SidebarContent className="px-2 py-0.5 group-data-[collapsible=icon]:px-1.5">
+          <SidebarGroup className="group-data-[collapsible=icon]:p-1">
+            <SidebarGroupLabel className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground/80 px-2 mb-0.5 group-data-[collapsible=icon]:hidden">
               Field Operations
             </SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu className="space-y-0.5">
+              <SidebarMenu className="space-y-1 group-data-[collapsible=icon]:items-center">
                 {nav.map((i) => {
                   const active = path === i.to || (i.to !== "/dashboard" && path.startsWith(i.to));
                   return (
-                    <SidebarMenuItem key={i.to}>
+                    <SidebarMenuItem key={i.to} className="group-data-[collapsible=icon]:w-full group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
                       <SidebarMenuButton
                         asChild
                         isActive={active}
                         tooltip={i.label}
-                        className={`transition-all duration-200 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
-                          active
-                            ? "bg-gradient-to-r from-emerald-600/15 via-teal-500/10 to-transparent border-l-4 border-emerald-600 text-emerald-900 dark:text-emerald-300 font-semibold shadow-2xs"
+                        className={`transition-all duration-200 rounded-lg px-2.5 py-1.5 text-xs font-medium group-data-[collapsible=icon]:!px-0 group-data-[collapsible=icon]:!mx-auto group-data-[collapsible=icon]:!justify-center ${active
+                            ? "bg-gradient-to-r from-emerald-600/15 via-teal-500/10 to-transparent border-l-4 border-emerald-600 group-data-[collapsible=icon]:border-l-0 group-data-[collapsible=icon]:bg-emerald-600/20 text-emerald-900 dark:text-emerald-300 font-semibold shadow-2xs"
                             : "hover:bg-emerald-500/5 hover:text-foreground text-muted-foreground"
-                        }`}
+                          }`}
                       >
-                        <Link to={i.to} className="flex items-center gap-2.5">
-                          <i.icon className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${active ? "text-emerald-600 dark:text-emerald-400 scale-110" : ""}`} />
-                          <span className="truncate">{i.label}</span>
+                        <Link to={i.to} className="flex items-center gap-2.5 w-full group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0">
+                          <i.icon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${active ? "text-emerald-600 dark:text-emerald-400 scale-110" : ""}`} />
+                          <span className="truncate group-data-[collapsible=icon]:hidden">{i.label}</span>
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -114,29 +114,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </SidebarGroupContent>
           </SidebarGroup>
 
-          <SidebarGroup className="mt-2 pt-2 border-t border-border/40">
-            <SidebarGroupLabel className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground/80 px-2 mb-0.5">
+          <SidebarGroup className="mt-2 pt-2 border-t border-border/40 group-data-[collapsible=icon]:p-1">
+            <SidebarGroupLabel className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground/80 px-2 mb-0.5 group-data-[collapsible=icon]:hidden">
               Administration & Quotas
             </SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu className="space-y-0.5">
+              <SidebarMenu className="space-y-1 group-data-[collapsible=icon]:items-center">
                 {admin.map((i) => {
                   const active = path.startsWith(i.to);
                   return (
-                    <SidebarMenuItem key={i.to}>
+                    <SidebarMenuItem key={i.to} className="group-data-[collapsible=icon]:w-full group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
                       <SidebarMenuButton
                         asChild
                         isActive={active}
                         tooltip={i.label}
-                        className={`transition-all duration-200 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
-                          active
-                            ? "bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-transparent border-l-4 border-amber-600 text-amber-900 dark:text-amber-300 font-semibold shadow-2xs"
+                        className={`transition-all duration-200 rounded-lg px-2.5 py-1.5 text-xs font-medium group-data-[collapsible=icon]:!px-0 group-data-[collapsible=icon]:!mx-auto group-data-[collapsible=icon]:!justify-center ${active
+                            ? "bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-transparent border-l-4 border-amber-600 group-data-[collapsible=icon]:border-l-0 group-data-[collapsible=icon]:bg-amber-500/20 text-amber-900 dark:text-amber-300 font-semibold shadow-2xs"
                             : "hover:bg-amber-500/5 hover:text-foreground text-muted-foreground"
-                        }`}
+                          }`}
                       >
-                        <Link to={i.to} className="flex items-center gap-2.5">
-                          <i.icon className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${active ? "text-amber-600 dark:text-amber-400 scale-110" : ""}`} />
-                          <span className="truncate">{i.label}</span>
+                        <Link to={i.to} className="flex items-center gap-2.5 w-full group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0">
+                          <i.icon className={`h-4 w-4 shrink-0 transition-transform duration-200 ${active ? "text-amber-600 dark:text-amber-400 scale-110" : ""}`} />
+                          <span className="truncate group-data-[collapsible=icon]:hidden">{i.label}</span>
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -147,7 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </SidebarGroup>
         </SidebarContent>
 
-        <SidebarFooter className="p-2 border-t border-border/50">
+        <SidebarFooter className="p-2 border-t border-border/50 group-data-[collapsible=icon]:p-1">
           <div className="group-data-[collapsible=icon]:hidden mb-1.5 px-2 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500/10 via-background to-teal-500/10 border border-emerald-500/20 shadow-inner">
             <div className="flex items-center justify-between text-[9px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
               <span className="flex items-center gap-1">
@@ -162,15 +161,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Chainway C72 Linked
             </p>
           </div>
-          <SidebarMenu>
-            <SidebarMenuItem>
+          <SidebarMenu className="group-data-[collapsible=icon]:items-center">
+            <SidebarMenuItem className="group-data-[collapsible=icon]:w-full group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
               <SidebarMenuButton
                 onClick={() => { signOut(); nav2({ to: "/login" }); }}
                 tooltip="Sign out of Command Center"
-                className="rounded-lg hover:bg-destructive/10 hover:text-destructive text-muted-foreground font-medium text-xs transition-colors py-1.5"
+                className="rounded-lg hover:bg-destructive/10 hover:text-destructive text-muted-foreground font-medium text-xs transition-colors py-1.5 group-data-[collapsible=icon]:!px-0 group-data-[collapsible=icon]:!mx-auto group-data-[collapsible=icon]:!justify-center"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Terminate Session</span>
+                <div className="flex items-center gap-2.5 w-full group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0">
+                  <LogOut className="h-4 w-4 shrink-0" />
+                  <span className="truncate group-data-[collapsible=icon]:hidden">Terminate Session</span>
+                </div>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
@@ -178,95 +179,113 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sidebar>
 
       <SidebarInset className="bg-background/95 min-w-0 max-w-full overflow-x-hidden">
-        <header className="sticky top-0 z-30 flex h-12 items-center gap-2 sm:gap-3 border-b border-border/70 bg-background/85 px-3 backdrop-blur-xl shadow-2xs sm:px-4 min-w-0 max-w-full">
-          <SidebarTrigger className="h-8 w-8 rounded-lg hover:bg-emerald-500/10 text-foreground transition-colors shrink-0" />
-          
-          <form
-            onSubmit={(e) => { e.preventDefault(); if (q.trim()) nav2({ to: "/trees/$tagId", params: { tagId: q.trim() } }); }}
-            className="relative hidden flex-1 max-w-md md:block"
-          >
-            <div className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search Tag ID, Officer, or EPC code... (e.g. TAG-2026-000145)"
-                className="pl-8.5 pr-12 h-8 rounded-lg bg-card/80 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/40 font-medium text-xs shadow-inner"
-              />
-              <div className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-[9px] font-mono font-semibold text-muted-foreground border border-border/60">
-                <span>⌘</span>K
-              </div>
-            </div>
-          </form>
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border/80 bg-background/85 px-3 sm:px-4 backdrop-blur-2xl shadow-xs transition-all min-w-0 max-w-full">
+          {/* Left Controls & Tactical Search */}
+          <div className="flex items-center gap-2.5 flex-1 min-w-0 max-w-xl">
+            <SidebarTrigger className="h-9 w-9 rounded-xl border border-border/60 bg-card/60 hover:bg-emerald-500/15 hover:border-emerald-500/40 text-foreground transition-all duration-200 shadow-2xs shrink-0" />
 
-          <div className="ml-auto flex items-center gap-2 shrink-0">
-            {/* System Status Indicator Pill */}
-            <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shadow-2xs shrink-0">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
-              </span>
-              <span>API Gateway: Online (`200 OK`)</span>
-            </div>
-
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggle}
-              aria-label="Toggle theme"
-              className="h-8 w-8 rounded-lg hover:bg-emerald-500/10 text-foreground transition-colors shrink-0"
+            <form
+              onSubmit={(e) => { e.preventDefault(); if (q.trim()) nav2({ to: "/trees/$tagId", params: { tagId: q.trim() } }); }}
+              className="relative hidden flex-1 md:block group"
             >
-              {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-slate-700" />}
-            </Button>
+              <div className="relative flex items-center">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-emerald-500" />
+                <Input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Search Tag ID, Officer, or EPC... (e.g. TAG-2026-00145)"
+                  className="h-9.5 w-full pl-9.5 pr-14 rounded-xl bg-muted/40 dark:bg-muted/20 border border-border/70 hover:border-emerald-500/40 focus:border-emerald-500 focus:bg-background/95 text-xs font-medium text-foreground placeholder:text-muted-foreground/75 shadow-inner transition-all duration-200"
+                />
+                <div className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1 rounded-md bg-background/80 border border-border/80 px-1.5 py-0.5 text-[10px] font-mono font-bold text-muted-foreground shadow-2xs">
+                  <span>⌘</span>K
+                </div>
+              </div>
+            </form>
+          </div>
 
-            <Button variant="ghost" size="icon" asChild className="relative h-8 w-8 rounded-lg hover:bg-emerald-500/10 text-foreground transition-colors shrink-0">
-              <Link to="/notifications" aria-label="Notifications">
-                <Bell className="h-4 w-4" />
-                {unread > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-gradient-to-r from-red-600 to-rose-600 px-1 text-[9px] font-bold text-white shadow-md animate-pulse">
-                    {unread}
-                  </span>
-                )}
-              </Link>
-            </Button>
+          {/* Right Tactical Telemetry & Quick Action Controls */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* System Status Indicator Pill (Tactical Telemetry) */}
+            {/* <div className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-full bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 border border-emerald-500/35 text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 shadow-2xs transition-all hover:border-emerald-500/60 shrink-0">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 shadow-xs shadow-emerald-500/50" />
+              </span>
+              <span className="tracking-tight">API GATEWAY: ONLINE (`200 OK`)</span>
+            </div> */}
 
+            {/* Quick Actions Container */}
+            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-card/60 border border-border/70 shadow-2xs backdrop-blur-md">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={toggle}
+                aria-label="Toggle theme"
+                className="h-8 w-8 rounded-lg hover:bg-emerald-500/15 text-foreground transition-all duration-200 shrink-0"
+              >
+                {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400 animate-in spin-in-90 duration-300" /> : <Moon className="h-4 w-4 text-slate-700 animate-in spin-in-90 duration-300" />}
+              </Button>
+
+              <Button variant="ghost" size="icon" asChild className="relative h-8 w-8 rounded-lg hover:bg-emerald-500/15 text-foreground transition-all duration-200 shrink-0">
+                <Link to="/notifications" aria-label="Notifications">
+                  <Bell className="h-4 w-4" />
+                  {unread > 0 && (
+                    <span className="absolute -right-1 -top-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-gradient-to-r from-rose-600 to-red-600 px-1 text-[9px] font-extrabold text-white shadow-md animate-pulse">
+                      {unread}
+                    </span>
+                  )}
+                </Link>
+              </Button>
+            </div>
+
+            {/* Premium Profile Badge Trigger */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="gap-2 h-8 px-2.5 rounded-lg border-border/80 bg-card/80 hover:bg-emerald-500/10 hover:border-emerald-500/30 transition-all shadow-xs shrink-0">
-                  <Avatar className="h-6 w-6 rounded-md border border-emerald-500/30 shadow-2xs">
-                    <AvatarFallback className="bg-gradient-to-br from-emerald-600 to-teal-700 text-[10px] font-bold text-white">
+                <Button
+                  variant="outline"
+                  className="h-9.5 pl-1.5 pr-3 rounded-xl border border-border/80 bg-gradient-to-r from-card/90 via-card/80 to-emerald-500/5 hover:border-emerald-500/50 hover:from-emerald-500/10 hover:to-teal-500/10 transition-all duration-300 shadow-2xs gap-2.5 shrink-0 group cursor-pointer"
+                >
+                  <Avatar className="h-7 w-7 rounded-lg border-2 border-emerald-500/40 group-hover:border-emerald-500/80 shadow-2xs transition-all">
+                    <AvatarFallback className="bg-gradient-to-br from-emerald-600 via-teal-600 to-emerald-800 text-[11px] font-extrabold text-white">
                       {session?.name?.[0] ?? "A"}
                     </AvatarFallback>
                   </Avatar>
                   <div className="hidden text-left sm:block">
-                    <div className="text-[11px] font-bold leading-none text-foreground">{session?.name ?? "Super Admin"}</div>
-                    <div className="text-[9px] font-semibold leading-none text-emerald-600 dark:text-emerald-400 mt-0.5">{session?.role ?? "Forest Administrator"}</div>
+                    <div className="text-xs font-display font-extrabold text-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors tracking-tight truncate max-w-[110px]">
+                      {session?.name ?? "Super Admin"}
+                    </div>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                        {session?.role ?? "Forest Admin"}
+                      </span>
+                    </div>
                   </div>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 rounded-xl p-1.5 border-border/80 bg-card/95 backdrop-blur-xl shadow-xl">
-                <DropdownMenuLabel className="p-2.5 rounded-lg bg-gradient-to-br from-emerald-500/10 to-transparent border border-emerald-500/20 mb-1">
+              <DropdownMenuContent align="end" className="w-60 rounded-2xl p-2 border-border/80 bg-card/95 backdrop-blur-2xl shadow-2xl">
+                <DropdownMenuLabel className="p-3 rounded-xl bg-gradient-to-br from-emerald-500/15 via-teal-500/5 to-transparent border border-emerald-500/25 mb-1.5 shadow-inner">
                   <div className="font-normal">
-                    <div className="font-bold text-xs text-foreground flex items-center justify-between">
-                      <span>{session?.name ?? "Ankur Kandari"}</span>
-                      <Badge className="bg-emerald-600 text-white text-[8px] px-1 py-0">PRO</Badge>
+                    <div className="font-display font-extrabold text-xs text-foreground flex items-center justify-between">
+                      <span className="truncate pr-2">{session?.name ?? "Ankur Kandari"}</span>
+                      <Badge className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[8px] font-extrabold px-1.5 py-0.5 rounded-md shadow-2xs">PRO</Badge>
                     </div>
-                    <div className="text-[11px] text-muted-foreground font-mono mt-0.5">{session?.email ?? "admin@evanya.gov.in"}</div>
+                    <div className="text-[11px] text-muted-foreground font-mono mt-1 truncate">{session?.email ?? "admin@evanya.gov.in"}</div>
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="my-1 border-border/60" />
-                <DropdownMenuItem asChild className="rounded-md cursor-pointer hover:bg-emerald-500/10 font-medium text-xs py-1.5">
-                  <Link to="/settings" className="flex items-center gap-2">
-                    <Settings className="h-3.5 w-3.5 text-emerald-600" />
-                    Command Center Settings
+                <DropdownMenuItem asChild className="rounded-lg cursor-pointer hover:bg-emerald-500/15 font-semibold text-xs py-2 transition-colors">
+                  <Link to="/settings" className="flex items-center gap-2.5">
+                    <Settings className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>Command Center Settings</span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => { signOut(); nav2({ to: "/login" }); }}
-                  className="rounded-md cursor-pointer hover:bg-destructive/10 hover:text-destructive font-medium text-xs py-1.5 mt-0.5"
+                  className="rounded-lg cursor-pointer hover:bg-destructive/15 hover:text-destructive font-semibold text-xs py-2 mt-1 transition-colors"
                 >
-                  <LogOut className="h-3.5 w-3.5 mr-2" />
-                  Sign Out & Lock Terminal
+                  <LogOut className="h-4 w-4 mr-2 text-destructive" />
+                  <span>Sign Out & Lock Terminal</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
