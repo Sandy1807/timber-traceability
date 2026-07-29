@@ -16,6 +16,7 @@ import { Route as AppUsersRouteImport } from './routes/_app.users'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppReportsRouteImport } from './routes/_app.reports'
+import { Route as AppRegisteredTreesRouteImport } from './routes/_app.registered-trees'
 import { Route as AppNotificationsRouteImport } from './routes/_app.notifications'
 import { Route as AppMovementsRouteImport } from './routes/_app.movements'
 import { Route as AppMapRouteImport } from './routes/_app.map'
@@ -67,6 +68,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const AppReportsRoute = AppReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRegisteredTreesRoute = AppRegisteredTreesRouteImport.update({
+  id: '/registered-trees',
+  path: '/registered-trees',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
@@ -169,6 +175,7 @@ export interface FileRoutesByFullPath {
   '/map': typeof AppMapRoute
   '/movements': typeof AppMovementsRoute
   '/notifications': typeof AppNotificationsRoute
+  '/registered-trees': typeof AppRegisteredTreesRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/tags': typeof AppTagsRouteWithChildren
@@ -195,6 +202,7 @@ export interface FileRoutesByTo {
   '/map': typeof AppMapRoute
   '/movements': typeof AppMovementsRoute
   '/notifications': typeof AppNotificationsRoute
+  '/registered-trees': typeof AppRegisteredTreesRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/users': typeof AppUsersRouteWithChildren
@@ -222,6 +230,7 @@ export interface FileRoutesById {
   '/_app/map': typeof AppMapRoute
   '/_app/movements': typeof AppMovementsRoute
   '/_app/notifications': typeof AppNotificationsRoute
+  '/_app/registered-trees': typeof AppRegisteredTreesRoute
   '/_app/reports': typeof AppReportsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/tags': typeof AppTagsRouteWithChildren
@@ -250,6 +259,7 @@ export interface FileRouteTypes {
     | '/map'
     | '/movements'
     | '/notifications'
+    | '/registered-trees'
     | '/reports'
     | '/settings'
     | '/tags'
@@ -276,6 +286,7 @@ export interface FileRouteTypes {
     | '/map'
     | '/movements'
     | '/notifications'
+    | '/registered-trees'
     | '/reports'
     | '/settings'
     | '/users'
@@ -302,6 +313,7 @@ export interface FileRouteTypes {
     | '/_app/map'
     | '/_app/movements'
     | '/_app/notifications'
+    | '/_app/registered-trees'
     | '/_app/reports'
     | '/_app/settings'
     | '/_app/tags'
@@ -375,6 +387,13 @@ declare module '@tanstack/react-router' {
       path: '/reports'
       fullPath: '/reports'
       preLoaderRoute: typeof AppReportsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/registered-trees': {
+      id: '/_app/registered-trees'
+      path: '/registered-trees'
+      fullPath: '/registered-trees'
+      preLoaderRoute: typeof AppRegisteredTreesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/notifications': {
@@ -540,6 +559,7 @@ interface AppRouteChildren {
   AppMapRoute: typeof AppMapRoute
   AppMovementsRoute: typeof AppMovementsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
+  AppRegisteredTreesRoute: typeof AppRegisteredTreesRoute
   AppReportsRoute: typeof AppReportsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTagsRoute: typeof AppTagsRouteWithChildren
@@ -561,6 +581,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMapRoute: AppMapRoute,
   AppMovementsRoute: AppMovementsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
+  AppRegisteredTreesRoute: AppRegisteredTreesRoute,
   AppReportsRoute: AppReportsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTagsRoute: AppTagsRouteWithChildren,

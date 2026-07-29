@@ -25,6 +25,7 @@ import UttarakhandLogo from "@/assets/uttarakhand-logo.png";
 const nav = [
   { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
   { to: "/tasks", icon: ClipboardList, label: "View Task" },
+  { to: "/registered-trees", icon: Trees, label: "Registered Trees" },
   // { to: "/trees", icon: Trees, label: "Tree Registry" },
   // { to: "/regions", icon: MapPinned, label: "Forest Regions" },
   // { to: "/trees/register", icon: PlusCircle, label: "Tree Registration" },

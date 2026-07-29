@@ -972,7 +972,7 @@ function UsersPage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="userRole" className="text-xs font-bold uppercase tracking-wider text-foreground min-h-[22px] flex items-center">
-                    Departmental Role
+                    Departmental Roles
                   </Label>
                   <Select value={userRole} onValueChange={(v) => setUserRole(v as Role)}>
                     <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-bold text-xs shadow-inner transition-all hover:border-emerald-500/40">
@@ -981,11 +981,6 @@ function UsersPage() {
                     <SelectContent className="rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl text-xs shadow-xl">
                       <SelectItem value="USER" className="font-bold text-emerald-600 dark:text-emerald-400 py-2.5">USER (Standard Profile)</SelectItem>
                       <SelectItem value="ADMIN" className="font-bold text-amber-600 dark:text-amber-400 py-2.5">ADMIN (System Administrator)</SelectItem>
-                      <SelectItem value="Super Admin" className="font-bold py-2.5">Super Admin</SelectItem>
-                      <SelectItem value="Forest Administrator" className="font-bold py-2.5">Forest Administrator</SelectItem>
-                      <SelectItem value="Forest Officer" className="font-bold py-2.5">Forest Officer</SelectItem>
-                      <SelectItem value="Inspector" className="font-bold py-2.5">Inspector</SelectItem>
-                      <SelectItem value="Viewer" className="font-bold py-2.5">Viewer</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
