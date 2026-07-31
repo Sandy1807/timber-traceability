@@ -164,7 +164,7 @@ function UsersPage() {
   const assignedTasksCount = list.filter((u) => u.assignedTask).length;
   const totalAllocatedTags = list.reduce((acc, u) => acc + (u.assignedTask?.numberOfTags ?? (u.assignedTask ? 50 : 0)), 0);
 
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
+  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya";
 
   const getAuthToken = () => {
     try {

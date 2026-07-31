@@ -182,7 +182,7 @@ export async function handleLocationsApi(
 
   // Attempt to proxy to official HirectX enterprise gateway first
   try {
-    const extUrl = new URL(`https://hirectx.com/evanya-dev/api/locations/${endpoint}`);
+    const extUrl = new URL(`https://hirectx.com/evanya/api/locations/${endpoint}`);
     if (stateId) extUrl.searchParams.set("stateId", stateId);
     if (districtId) extUrl.searchParams.set("districtId", districtId);
     if (authorityType) extUrl.searchParams.set("authorityType", authorityType);

@@ -47,7 +47,7 @@ export async function handleAdminUsersApi(request: Request): Promise<Response> {
 
       // Forward/Proxy to external HirectX/Evanya gateway if online
       try {
-        await fetch("https://hirectx.com/evanya-dev/api/admin/users", {
+        await fetch("https://hirectx.com/evanya/api/admin/users", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -86,7 +86,7 @@ export async function handleAdminUsersApi(request: Request): Promise<Response> {
 
   if (request.method === "GET") {
     try {
-      const extRes = await fetch("https://hirectx.com/evanya-dev/api/admin/users", {
+      const extRes = await fetch("https://hirectx.com/evanya/api/admin/users", {
         method: "GET",
         headers: {
           "Authorization": getValidAuthHeader(request),
@@ -94,7 +94,7 @@ export async function handleAdminUsersApi(request: Request): Promise<Response> {
       });
       const extData = await extRes.json().catch(() => null);
       return new Response(
-        JSON.stringify(extData || { success: extRes.ok, status: extRes.status, message: `HTTP ${extRes.status} from enterprise gateway https://hirectx.com/evanya-dev/api/admin/users` }),
+        JSON.stringify(extData || { success: extRes.ok, status: extRes.status, message: `HTTP ${extRes.status} from enterprise gateway https://hirectx.com/evanya/api/admin/users` }),
         { status: extRes.status || 500, headers: { "Content-Type": "application/json" } }
       );
     } catch (extErr: any) {
