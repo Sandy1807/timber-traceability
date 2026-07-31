@@ -60,8 +60,8 @@ function TasksPage() {
 
   const [loading, setLoading] = useState(true);
   const [fetchedTasks, setFetchedTasks] = useState<TacticalTask[]>([]);
-  
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya";
+
+  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {
@@ -92,9 +92,9 @@ function TasksPage() {
           data = await extRes.json();
           resOk = true;
         } else {
-           try { data = await extRes.json(); } catch {}
+          try { data = await extRes.json(); } catch { }
         }
-      } catch (extErr) {}
+      } catch (extErr) { }
 
       const rawList = data?.tasks || data?.data || (Array.isArray(data) ? data : null);
       if (resOk && (data?.success || rawList) && Array.isArray(rawList)) {
@@ -103,7 +103,7 @@ function TasksPage() {
           let status: any = "In Progress";
           if (t.status === "PENDING") status = "Pending Calibration";
           if (t.status === "COMPLETED") status = "Completed";
-          
+
           return {
             id: t.id || `TSK-2026-${String(101 + idx).padStart(3, "0")}`,
             title: t.title || "Forest Survey & Tagging Mission",
@@ -121,7 +121,7 @@ function TasksPage() {
             deadline: t.deadline || new Date(Date.now() + 86400e3 * 5).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
           };
         });
-        
+
         // Deduplicate tasks by id just in case
         const uniqueMapped = Array.from(new Map(mapped.map((item) => [item.id, item])).values());
         setFetchedTasks(uniqueMapped);
@@ -519,13 +519,12 @@ function TasksPage() {
                             {t.tagBatchRange}
                           </span>
                           <Badge
-                            className={`text-[8px] font-mono font-extrabold px-1.5 py-0 h-3.5 ${
-                              t.tagType === "UHF"
+                            className={`text-[8px] font-mono font-extrabold px-1.5 py-0 h-3.5 ${t.tagType === "UHF"
                                 ? "bg-indigo-600 text-white"
                                 : t.tagType === "RFID"
                                   ? "bg-emerald-600 text-white"
                                   : "bg-amber-600 text-white"
-                            }`}
+                              }`}
                           >
                             {t.tagType}
                           </Badge>
@@ -546,15 +545,14 @@ function TasksPage() {
                         </div>
                         <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              t.progressPercent === 100
+                            className={`h-full rounded-full transition-all duration-500 ${t.progressPercent === 100
                                 ? "bg-teal-500"
                                 : t.progressPercent > 60
                                   ? "bg-emerald-500"
                                   : t.progressPercent > 30
                                     ? "bg-amber-500"
                                     : "bg-indigo-500"
-                            }`}
+                              }`}
                             style={{ width: `${t.progressPercent}%` }}
                           />
                         </div>
@@ -565,15 +563,14 @@ function TasksPage() {
                       <div className="space-y-1">
                         <Badge
                           variant="outline"
-                          className={`text-[10px] font-bold px-2 py-0.5 ${
-                            t.status === "Completed"
+                          className={`text-[10px] font-bold px-2 py-0.5 ${t.status === "Completed"
                               ? "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30"
                               : t.status === "Urgent Survey"
                                 ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 animate-pulse"
                                 : t.status === "In Progress"
                                   ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
                                   : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
-                          }`}
+                            }`}
                         >
                           {t.status}
                         </Badge>

@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, User, MapPin, Trees, Calendar, Info, Activity, Clock } from "lucide-react";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_app/tasks/$taskId")({
   head: () => ({ meta: [{ title: "Inspect Task — Timber Traceability" }] }),
@@ -18,13 +19,13 @@ function InspectTaskPage() {
   const [taskData, setTaskData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya";
+  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {
       const sessionToken = JSON.parse(localStorage.getItem("tts.session") || "{}")?.token;
       if (sessionToken) return sessionToken;
-    } catch {}
+    } catch { }
     return (
       localStorage.getItem("adminToken") ||
       localStorage.getItem("token") ||
@@ -36,7 +37,7 @@ function InspectTaskPage() {
     const fetchTask = async () => {
       setLoading(true);
       try {
-        const extRes = await fetch(`${API_BASE_URL}/api/admin/tasks`, {
+        const extRes = await fetch(`${API_BASE_URL}/api/admin/tasks/${taskId}`, {
           method: "GET",
           headers: {
             "Authorization": `Bearer ${getAuthToken()}`,
@@ -45,9 +46,8 @@ function InspectTaskPage() {
         });
         if (extRes.ok) {
           const data = await extRes.json();
-          const tasksList = data?.tasks || data?.data || (Array.isArray(data) ? data : []);
-          const foundTask = tasksList.find((t: any) => t.id === taskId);
-          if (foundTask) {
+          const foundTask = data?.data || data;
+          if (foundTask && Object.keys(foundTask).length > 0) {
             setTaskData(foundTask);
             toast.success("Task details loaded successfully");
           } else {
@@ -246,6 +246,7 @@ function InspectTaskPage() {
             <TableHeader className="bg-muted/30">
               <TableRow>
                 <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 pl-4">Transponder / UIN</TableHead>
+                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Photo</TableHead>
                 <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Asset Classification</TableHead>
                 <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Physical Metrics</TableHead>
                 <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Condition</TableHead>
@@ -256,7 +257,7 @@ function InspectTaskPage() {
             <TableBody className="divide-y divide-border/40">
               {(!taskData.treeRecords || taskData.treeRecords.length === 0) ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-16">
+                  <TableCell colSpan={7} className="text-center py-16">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <div className="h-12 w-12 rounded-2xl bg-muted/60 flex items-center justify-center text-muted-foreground/60">
                         <Trees className="h-6 w-6" />
@@ -278,6 +279,51 @@ function InspectTaskPage() {
                       <div className="text-[9px] text-muted-foreground mt-1 truncate max-w-[130px] font-mono bg-muted/50 px-1 py-0.5 rounded border border-border/40 inline-block" title={record.id}>
                         {record.id}
                       </div>
+                    </TableCell>
+                    <TableCell className="py-3">
+                      {(() => {
+                        let photoUrl = record.photos?.find((photo: any) => photo.category === "FULL_PHOTO")?.url 
+                          || record.photos?.[0]?.url
+                          || (typeof record.photo === 'string' ? record.photo : record.photo?.url)
+                          || null;
+
+                        let allPhotos = record.photos || [];
+
+                        if (allPhotos && allPhotos.length > 0) {
+                          return (
+                            <Dialog>
+                              <DialogTrigger asChild>
+                                <img src={photoUrl || ''} alt="Tree" className="h-10 w-10 rounded-md object-cover border border-border/40 shadow-sm cursor-pointer hover:opacity-80 transition-opacity" />
+                              </DialogTrigger>
+                              <DialogContent className="sm:max-w-3xl p-6 bg-background border-border/40 shadow-xl overflow-y-auto max-h-[90vh]">
+                                <h2 className="text-xl font-bold mb-4">Tree Photos ({allPhotos.length})</h2>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                  {allPhotos.map((p: any, idx: number) => {
+                                    return (
+                                      <div key={idx} className="space-y-2 bg-muted/10 p-2 rounded-xl border border-border/30">
+                                        <img src={p.url} alt={`Tree ${p.category || idx}`} className="w-full h-auto max-h-[60vh] rounded-lg object-contain" />
+                                        {p.category && <p className="text-sm font-bold text-center text-muted-foreground mt-2">{p.category.replace(/_/g, ' ')}</p>}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </DialogContent>
+                            </Dialog>
+                          );
+                        } else if (photoUrl) {
+                          return (
+                            <Dialog>
+                              <DialogTrigger asChild>
+                                <img src={photoUrl} alt="Tree" className="h-10 w-10 rounded-md object-cover border border-border/40 shadow-sm cursor-pointer hover:opacity-80 transition-opacity" />
+                              </DialogTrigger>
+                              <DialogContent className="sm:max-w-2xl p-1 bg-transparent border-none shadow-none">
+                                <img src={photoUrl} alt="Tree" className="w-full h-auto max-h-[85vh] rounded-lg object-contain" />
+                              </DialogContent>
+                            </Dialog>
+                          );
+                        }
+                        return <div className="h-10 w-10 rounded-md bg-muted/40 flex items-center justify-center border border-border/40 text-muted-foreground/40"><Trees className="h-4 w-4" /></div>;
+                      })()}
                     </TableCell>
                     <TableCell className="py-3">
                       <div className="text-xs font-bold text-foreground">{record.treeName}</div>

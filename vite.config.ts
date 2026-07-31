@@ -14,7 +14,7 @@ export default defineConfig({
       port: 8081,
       proxy: {
         "/api/evanya": {
-          target: "https://hirectx.com/evanya/api",
+          target: "https://hirectx.com/evanya-dev/api",
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/evanya/, ""),
           secure: false,
