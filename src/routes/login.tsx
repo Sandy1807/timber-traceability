@@ -55,9 +55,9 @@ function LoginPage() {
       let data: any = null;
       let responseOk = false;
 
-      // 1. Query direct API endpoint only (`https://hirectx.com/evanya/api/auth/signin`)
+      // 1. Query direct API endpoint only (`https://hirectx.com/evanya-dev/api/auth/signin`)
       try {
-        const directRes = await fetch("https://hirectx.com/evanya/api/auth/signin", {
+        const directRes = await fetch("https://hirectx.com/evanya-dev/api/auth/signin", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ phone: phone.trim(), password }),
@@ -66,7 +66,7 @@ function LoginPage() {
           data = await directRes.json();
           responseOk = true;
         } else if (!data) {
-          try { data = await directRes.json(); } catch {}
+          try { data = await directRes.json(); } catch { }
         }
       } catch (directError) {
         // Direct fetch blocked (e.g. CORS or network error)

@@ -47,7 +47,7 @@ export async function handleAdminTasksApi(request: Request): Promise<Response> {
 
       // Forward/Proxy directly to external HirectX/Evanya gateway if possible
       try {
-        const extRes = await fetch("https://hirectx.com/evanya/api/admin/tasks", {
+        const extRes = await fetch("https://hirectx.com/evanya-dev/api/admin/tasks", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

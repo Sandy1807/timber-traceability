@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Trees, Activity, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_app/registered-trees")({
   head: () => ({ meta: [{ title: "Registered Trees — Timber Traceability" }] }),
@@ -16,7 +17,7 @@ function RegisteredTreesPage() {
   const [records, setRecords] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya";
+  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {
@@ -34,7 +35,8 @@ function RegisteredTreesPage() {
     const fetchTreeRecords = async () => {
       setLoading(true);
       try {
-        const extRes = await fetch(`${API_BASE_URL}/api/admin/tasks`, {
+        // 1. Fetch tasks to get all aadhar numbers
+        const tasksRes = await fetch(`${API_BASE_URL}/api/admin/tasks`, {
           method: "GET",
           headers: {
             "Authorization": `Bearer ${getAuthToken()}`,
@@ -42,41 +44,87 @@ function RegisteredTreesPage() {
           },
         });
 
-        if (extRes.ok) {
-          const data = await extRes.json();
-          const rawList = data?.tasks || data?.data || (Array.isArray(data) ? data : []);
+        if (tasksRes.ok) {
+          const tasksData = await tasksRes.json();
+          const rawTasks = tasksData?.tasks || tasksData?.data || (Array.isArray(tasksData) ? tasksData : []);
 
-          let allTreeRecords: any[] = [];
-
-          rawList.forEach((task: any) => {
+          let allAadharNumbers: string[] = [];
+          rawTasks.forEach((task: any) => {
             if (task.treeRecords && Array.isArray(task.treeRecords)) {
-              const mappedRecords = task.treeRecords.map((record: any) => {
-                // Ensure coordinates exist before indexing
-                const hasCoords = record.gpsLocation?.coordinates && Array.isArray(record.gpsLocation.coordinates);
-
-                return {
-                  uin: record.aadharNumber || record.tagId || record.uin || "UNKNOWN-UIN",
-                  id: record._id || record.id || "UNKNOWN-ID",
-                  treeName: record.treeName || record.species || "Unknown Tree",
-                  species: record.species || record.treeName || "Unknown Species",
-                  height: record.height || record.estimatedHeight || "0",
-                  diameter: record.girth || record.diameter || record.estimatedGirth || "0",
-                  health: record.condition || record.health || "HEALTHY",
-                  lat: hasCoords ? record.gpsLocation.coordinates[1] : (record.lat || record.latitude || "0"),
-                  lng: hasCoords ? record.gpsLocation.coordinates[0] : (record.lng || record.longitude || "0"),
-                  timestamp: record.timestamp || record.createdAt ? new Date(record.timestamp || record.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : "Unknown Time",
-                };
+              task.treeRecords.forEach((record: any) => {
+                if (record.aadharNumber) {
+                  allAadharNumbers.push(record.aadharNumber);
+                } else if (record.tagId) {
+                  allAadharNumbers.push(record.tagId); // fallback
+                }
               });
-              allTreeRecords = [...allTreeRecords, ...mappedRecords];
             }
           });
 
+          // Remove duplicates and limit to a reasonable number if needed
+          allAadharNumbers = [...new Set(allAadharNumbers)];
+
+          // 2. Fetch individual tree details for each aadhar number
+          const treePromises = allAadharNumbers.map(async (aadhar) => {
+            try {
+              const res = await fetch(`${API_BASE_URL}/api/trees/scan?aadharNumber=${aadhar}`, {
+                method: "GET",
+                headers: {
+                  "Authorization": `Bearer ${getAuthToken()}`,
+                  "Content-Type": "application/json",
+                },
+              });
+              if (res.ok) {
+                const data = await res.json();
+                const tree = data?.data || data;
+                // Ensure we return the tree object even if it's in an array
+                return Array.isArray(tree) ? tree[0] : tree;
+              }
+            } catch (err) {
+              console.error(`Error fetching tree ${aadhar}:`, err);
+            }
+            return null;
+          });
+
+          const fetchedTrees = await Promise.all(treePromises);
+          const validTrees = fetchedTrees.filter(t => t != null && Object.keys(t).length > 0);
+
+          const mapRecord = (record: any, index: number, isFirst: boolean = false) => {
+            const hasCoords = record.gpsLocation?.coordinates && Array.isArray(record.gpsLocation.coordinates);
+
+            if (isFirst) {
+              console.log("🔍 DEBUG - First Tree Record from API:", record);
+            }
+
+            let photoUrl = record.photos?.find((photo: any) => photo.category === "FULL_PHOTO")?.url 
+              || record.photos?.[0]?.url 
+              || (typeof record.photo === 'string' ? record.photo : record.photo?.url)
+              || null;
+
+            return {
+              uin: record.aadharNumber || record.tagId || record.uin || "UNKNOWN-UIN",
+              id: record._id || record.id || "UNKNOWN-ID",
+              treeName: record.treeName || record.species || "Unknown Tree",
+              species: record.species || record.treeName || "Unknown Species",
+              height: record.height || record.estimatedHeight || "0",
+              diameter: record.girth || record.diameter || record.estimatedGirth || "0",
+              health: record.condition || record.health || "HEALTHY",
+              lat: hasCoords ? record.gpsLocation.coordinates[1] : (record.lat || record.latitude || "0"),
+              lng: hasCoords ? record.gpsLocation.coordinates[0] : (record.lng || record.longitude || "0"),
+              timestamp: record.timestamp || record.createdAt ? new Date(record.timestamp || record.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : "Unknown Time",
+              photo: { url: photoUrl },
+              photos: record.photos || [],
+            };
+          };
+
+          const allTreeRecords = validTrees.map((r: any, idx: number) => mapRecord(r, idx, idx === 0));
+
           if (allTreeRecords.length > 0) {
             setRecords(allTreeRecords);
-            toast.success(`Loaded ${allTreeRecords.length} tree records from tasks`);
+            toast.success(`Loaded ${allTreeRecords.length} detailed tree records`);
           } else {
             setRecords([]);
-            toast.info("No tree records found in tasks");
+            toast.info("No detailed tree records found");
           }
         }
       } catch (err) {
@@ -120,6 +168,7 @@ function RegisteredTreesPage() {
             <TableHeader className="bg-muted/30">
               <TableRow>
                 <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 pl-4">Transponder / UIN</TableHead>
+                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Photo</TableHead>
                 <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Asset Classification</TableHead>
                 <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Physical Metrics</TableHead>
                 <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Condition</TableHead>
@@ -130,7 +179,7 @@ function RegisteredTreesPage() {
             <TableBody className="divide-y divide-border/40">
               {loading && records.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="h-32 text-center">
+                  <TableCell colSpan={7} className="h-32 text-center">
                     <div className="flex flex-col items-center justify-center text-muted-foreground gap-2">
                       <Loader2 className="h-6 w-6 animate-spin text-emerald-500" />
                       <span className="text-sm font-medium">Fetching field registrations...</span>
@@ -139,7 +188,7 @@ function RegisteredTreesPage() {
                 </TableRow>
               ) : records.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="h-40 text-center">
+                  <TableCell colSpan={7} className="h-40 text-center">
                     <div className="flex flex-col items-center justify-center text-muted-foreground gap-3">
                       <div className="h-12 w-12 rounded-2xl bg-muted/60 flex items-center justify-center text-muted-foreground/60">
                         <Trees className="h-6 w-6" />
@@ -159,6 +208,38 @@ function RegisteredTreesPage() {
                       <div className="text-[9px] text-muted-foreground mt-1 truncate max-w-[130px] font-mono bg-muted/50 px-1 py-0.5 rounded border border-border/40 inline-block">
                         {record.id}
                       </div>
+                    </TableCell>
+                    <TableCell className="py-3">
+                      {record.photo?.url ? (
+                        <Dialog>
+                          <DialogTrigger asChild>
+                            <img
+                              src={record.photo.url}
+                              alt="Tree"
+                              className="h-10 w-10 rounded-md object-cover border border-border/40 shadow-sm cursor-pointer hover:opacity-80 transition-opacity"
+                            />
+                          </DialogTrigger>
+                          <DialogContent className="sm:max-w-3xl p-6 bg-background border-border/40 shadow-xl overflow-y-auto max-h-[90vh]">
+                            <h2 className="text-xl font-bold mb-4">Tree Photos ({record.photos?.length || 1})</h2>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              {record.photos && record.photos.length > 0 ? record.photos.map((p: any, idx: number) => (
+                                <div key={idx} className="space-y-2 bg-muted/10 p-2 rounded-xl border border-border/30">
+                                  <img src={p.url} alt={`Tree ${p.category || idx}`} className="w-full h-auto max-h-[60vh] rounded-lg object-contain" />
+                                  {p.category && <p className="text-sm font-bold text-center text-muted-foreground mt-2">{p.category.replace(/_/g, ' ')}</p>}
+                                </div>
+                              )) : (
+                                <div className="space-y-2 bg-muted/10 p-2 rounded-xl border border-border/30">
+                                  <img src={record.photo.url} alt="Tree" className="w-full h-auto max-h-[60vh] rounded-lg object-contain" />
+                                </div>
+                              )}
+                            </div>
+                          </DialogContent>
+                        </Dialog>
+                      ) : (
+                        <div className="h-10 w-10 rounded-md bg-muted/40 flex items-center justify-center border border-border/40 text-muted-foreground/40">
+                          <Trees className="h-4 w-4" />
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="py-3">
                       <div className="text-xs font-bold text-foreground">{record.treeName}</div>
