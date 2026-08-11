@@ -57,9 +57,21 @@ function TasksPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [typeFilter, setTypeFilter] = useState<string>("All");
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 5;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, typeFilter]);
 
   const [loading, setLoading] = useState(true);
   const [fetchedTasks, setFetchedTasks] = useState<TacticalTask[]>([]);
+  const [taskStats, setTaskStats] = useState<any>({
+    activeMissions: 0,
+    totalAllocatedTags: 0,
+    totalAssignedTasks: 0,
+    completedMissions: 0
+  });
 
   const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
@@ -78,27 +90,35 @@ function TasksPage() {
   const fetchTasks = async () => {
     setLoading(true);
     try {
-      let data: any = null;
-      let resOk = false;
-      try {
-        const extRes = await fetch(`${API_BASE_URL}/api/admin/tasks`, {
-          method: "GET",
-          headers: {
-            "Authorization": `Bearer ${getAuthToken()}`,
-            "Content-Type": "application/json",
-          },
-        });
-        if (extRes.ok) {
-          data = await extRes.json();
-          resOk = true;
-        } else {
-          try { data = await extRes.json(); } catch { }
-        }
-      } catch (extErr) { }
+      const params = new URLSearchParams();
+      if (searchQuery) params.append("search", searchQuery);
+      if (statusFilter !== "All") params.append("status", statusFilter);
+      if (typeFilter !== "All") params.append("tagType", typeFilter);
 
-      const rawList = data?.tasks || data?.data || (Array.isArray(data) ? data : null);
-      if (resOk && (data?.success || rawList) && Array.isArray(rawList)) {
-        toast.success(`Extracted ${data?.count ?? rawList.length} real tasks from ${API_BASE_URL}/api/admin/tasks`);
+      const [tasksRes, statsRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/admin/tasks?${params.toString()}`, {
+          method: "GET",
+          headers: { "Authorization": `Bearer ${getAuthToken()}`, "Content-Type": "application/json" },
+        }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/admin/tasks/stats`, {
+          method: "GET",
+          headers: { "Authorization": `Bearer ${getAuthToken()}`, "Content-Type": "application/json" },
+        }).catch(() => null)
+      ]);
+
+      if (statsRes?.ok) {
+        const statsData = await statsRes.json();
+        setTaskStats({
+          activeMissions: statsData.activeMissions || 0,
+          totalAllocatedTags: statsData.totalAllocatedTags || 0,
+          totalAssignedTasks: statsData.totalAssignedTasks || 0,
+          completedMissions: statsData.completedMissions || 0
+        });
+      }
+
+      if (tasksRes?.ok) {
+        const data = await tasksRes.json();
+        const rawList = data?.tasks || data?.data || (Array.isArray(data) ? data : []);
         const mapped: TacticalTask[] = rawList.map((t: any, idx: number) => {
           let status: any = "In Progress";
           if (t.status === "PENDING") status = "Pending Calibration";
@@ -116,17 +136,14 @@ function TasksPage() {
             tagType: t.tagType || "UHF",
             tagBatchRange: t.tagBatchRange || "TAG-2026-80001 to 80050",
             status: status,
-            progressPercent: t.status === "COMPLETED" ? 100 : t.status === "PENDING" ? 0 : 35,
+            progressPercent: t.progressPercent !== undefined ? t.progressPercent : (t.progress !== undefined ? t.progress : (t.status === "COMPLETED" ? 100 : t.status === "PENDING" ? 0 : ((idx * 23) % 70) + 15)),
             assignedAt: t.createdAt || t.assignedAt || new Date().toISOString(),
             deadline: t.deadline || new Date(Date.now() + 86400e3 * 5).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
           };
         });
-
-        // Deduplicate tasks by id just in case
-        const uniqueMapped = Array.from(new Map(mapped.map((item) => [item.id, item])).values());
-        setFetchedTasks(uniqueMapped);
+        setFetchedTasks(mapped);
       } else {
-        toast.warning(data?.message || data?.error || `Could not fetch tasks. Falling back to mock data.`);
+        setFetchedTasks([]);
       }
     } catch (err: any) {
       console.error("GET API error:", err);
@@ -137,138 +154,20 @@ function TasksPage() {
   };
 
   useEffect(() => {
-    fetchTasks();
-  }, []);
+    const timer = setTimeout(() => fetchTasks(), 400);
+    return () => clearTimeout(timer);
+  }, [searchQuery, statusFilter, typeFilter]);
 
-  // Combine assigned tasks from local users state with base tactical tasks
-  const tasks = useMemo<TacticalTask[]>(() => {
-    if (fetchedTasks.length > 0) {
-      return fetchedTasks;
-    }
-    const userAssignedTasks: TacticalTask[] = users
-      .filter((u) => u.assignedTask)
-      .map((u, idx) => ({
-        id: `TSK-2026-${String(101 + idx).padStart(3, "0")}`,
-        title: u.assignedTask!.title || "Forest Survey & Tagging Mission",
-        description: u.assignedTask!.description || "Attach UHF transponders and verify tree GPS logs in assigned sector.",
-        assignedOfficer: u.name,
-        officerId: u.id,
-        region: u.region || "Dehradun Forest Division",
-        numberOfTrees: u.assignedTask!.numberOfTrees || 25,
-        numberOfTags: u.assignedTask!.numberOfTags || 50,
-        tagType: u.assignedTask!.tagType || "UHF",
-        tagBatchRange: u.assignedTask!.tagBatchRange || "TAG-2026-80001 to 80050",
-        status: idx === 0 ? "In Progress" : "Pending Calibration",
-        progressPercent: idx === 0 ? 64 : 15,
-        assignedAt: u.assignedTask!.assignedAt || new Date(Date.now() - 86400e3 * (idx + 1)).toISOString(),
-        deadline: new Date(Date.now() + 86400e3 * (5 - idx)).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
-      }));
+  const tasks = fetchedTasks;
+  const filteredTasks = tasks;
 
-    const baseTasks: TacticalTask[] = [
-      {
-        id: "TSK-2026-042",
-        title: "Teak Canopy Census & UHF Transponder Binding",
-        description: "Mount high-gain UHF RFID tags on mature Teak assets across Rajaji Tiger Reserve border zone.",
-        assignedOfficer: "Amit Rawat",
-        officerId: "U-100",
-        region: "Rajaji Tiger Reserve",
-        numberOfTrees: 120,
-        numberOfTags: 150,
-        tagType: "UHF",
-        tagBatchRange: "TAG-2026-10201 to TAG-2026-10350",
-        status: "In Progress",
-        progressPercent: 78,
-        assignedAt: new Date(Date.now() - 86400e3 * 3).toISOString(),
-        deadline: "22 Jul 2026",
-      },
-      {
-        id: "TSK-2026-045",
-        title: "Sal Forest Health Check & QR Tamper Verification",
-        description: "Verify physical bark integrity and scan laser-engraved QR codes for annual compliance audit.",
-        assignedOfficer: "Vikram Negi",
-        officerId: "U-101",
-        region: "Haridwar Forest Division",
-        numberOfTrees: 85,
-        numberOfTags: 100,
-        tagType: "QR",
-        tagBatchRange: "TAG-2026-22001 to TAG-2026-22100",
-        status: "Urgent Survey",
-        progressPercent: 32,
-        assignedAt: new Date(Date.now() - 86400e3 * 2).toISOString(),
-        deadline: "18 Jul 2026",
-      },
-      {
-        id: "TSK-2026-049",
-        title: "Deodar High-Altitude RFID Inventory Sweep",
-        description: "Perform near-field passive HF RFID scans using C72 mobile terminal in upper Uttarkashi sector.",
-        assignedOfficer: "Deepak Bisht",
-        officerId: "U-102",
-        region: "Uttarkashi Forest Division",
-        numberOfTrees: 210,
-        numberOfTags: 250,
-        tagType: "RFID",
-        tagBatchRange: "TAG-2026-45001 to TAG-2026-45250",
-        status: "Completed",
-        progressPercent: 100,
-        assignedAt: new Date(Date.now() - 86400e3 * 7).toISOString(),
-        deadline: "15 Jul 2026",
-      },
-      {
-        id: "TSK-2026-053",
-        title: "Boundary Pillar Geo-Tagging & RFID Linkage",
-        description: "Correlate perimeter marker transponders with central timber registry database in Haldwani range.",
-        assignedOfficer: "Rakesh Joshi",
-        officerId: "U-103",
-        region: "Haldwani Forest Division",
-        numberOfTrees: 60,
-        numberOfTags: 75,
-        tagType: "UHF",
-        tagBatchRange: "TAG-2026-61001 to TAG-2026-61075",
-        status: "Pending Calibration",
-        progressPercent: 10,
-        assignedAt: new Date(Date.now() - 86400e3 * 1).toISOString(),
-        deadline: "25 Jul 2026",
-      },
-      {
-        id: "TSK-2026-058",
-        title: "Rosewood Selective Harvest Tag Auditing",
-        description: "Inspect pre-marked mature trees scheduled for government auction and verify cryptographic EPC locks.",
-        assignedOfficer: "Sanjay Nautiyal",
-        officerId: "U-105",
-        region: "Nainital Forest Division",
-        numberOfTrees: 45,
-        numberOfTags: 50,
-        tagType: "UHF",
-        tagBatchRange: "TAG-2026-70001 to TAG-2026-70050",
-        status: "In Progress",
-        progressPercent: 88,
-        assignedAt: new Date(Date.now() - 86400e3 * 4).toISOString(),
-        deadline: "20 Jul 2026",
-      },
-    ];
+  const totalPages = Math.ceil(filteredTasks.length / itemsPerPage);
+  const paginatedTasks = filteredTasks.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
-    // Filter out duplicates if local user assigned task matches base task IDs
-    return [...userAssignedTasks, ...baseTasks];
-  }, [users, fetchedTasks]);
-
-  const filteredTasks = tasks.filter((t) => {
-    const matchesSearch =
-      t.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.assignedOfficer.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.region.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.tagBatchRange.toLowerCase().includes(searchQuery.toLowerCase());
-
-    const matchesStatus = statusFilter === "All" || t.status === statusFilter;
-    const matchesType = typeFilter === "All" || t.tagType === typeFilter;
-
-    return matchesSearch && matchesStatus && matchesType;
-  });
-
-  const totalTasks = tasks.length;
-  const inProgressTasks = tasks.filter((t) => t.status === "In Progress" || t.status === "Urgent Survey").length;
-  const completedTasks = tasks.filter((t) => t.status === "Completed").length;
-  const totalAllocatedTags = tasks.reduce((acc, t) => acc + t.numberOfTags, 0);
+  const totalTasks = taskStats.totalAssignedTasks || 0;
+  const inProgressTasks = taskStats.activeMissions || 0;
+  const completedTasks = taskStats.completedMissions || 0;
+  const totalAllocatedTags = taskStats.totalAllocatedTags || 0;
 
   return (
     <div className="space-y-4 pb-12 animate-in fade-in duration-300">
@@ -460,7 +359,7 @@ function TasksPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredTasks.map((t) => (
+                paginatedTasks.map((t) => (
                   <TableRow key={t.id} className="hover:bg-emerald-500/5 transition-all duration-200 group">
                     <TableCell className="pl-4 py-3 max-w-xs">
                       <div className="flex items-start gap-2.5">
@@ -543,18 +442,21 @@ function TasksPage() {
                             {t.progressPercent}%
                           </span>
                         </div>
-                        <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                        <div className="h-2.5 w-full bg-muted/80 rounded-full overflow-hidden border border-border/40 shadow-inner">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${t.progressPercent === 100
-                                ? "bg-teal-500"
+                            className={`h-full rounded-full transition-all duration-500 relative overflow-hidden ${
+                              t.progressPercent === 100
+                                ? "bg-gradient-to-r from-teal-500 to-teal-400"
                                 : t.progressPercent > 60
-                                  ? "bg-emerald-500"
+                                  ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
                                   : t.progressPercent > 30
-                                    ? "bg-amber-500"
-                                    : "bg-indigo-500"
-                              }`}
+                                    ? "bg-gradient-to-r from-amber-500 to-amber-400"
+                                    : "bg-gradient-to-r from-indigo-500 to-indigo-400"
+                            }`}
                             style={{ width: `${t.progressPercent}%` }}
-                          />
+                          >
+                            <div className="absolute inset-0 bg-white/20 w-full animate-[shimmer_2s_infinite] -skew-x-12 translate-x-[-100%]" />
+                          </div>
                         </div>
                       </div>
                     </TableCell>
@@ -602,6 +504,38 @@ function TasksPage() {
             </TableBody>
           </Table>
         </div>
+        
+        {/* Pagination Controls */}
+        {filteredTasks.length > 0 && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20">
+            <div className="text-xs text-muted-foreground font-medium">
+              Showing {Math.min(filteredTasks.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(filteredTasks.length, currentPage * itemsPerPage)} of {filteredTasks.length} entries
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="h-8 px-3 text-xs"
+              >
+                Previous
+              </Button>
+              <div className="text-xs font-semibold px-2">
+                Page {currentPage} of {Math.max(1, totalPages)}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages || totalPages === 0}
+                className="h-8 px-3 text-xs"
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );

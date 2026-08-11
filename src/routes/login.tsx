@@ -30,10 +30,10 @@ const LIVE_TELEMETRY = [
 function LoginPage() {
   const nav = useNavigate();
   const { signIn } = useAuth();
-  const [phone, setPhone] = useState("9000000001");
-  const [password, setPassword] = useState("kgm6XkYnWc47yTOiS9mway8zl3s/g0cD");
+  const [phone, setPhone] = useState(import.meta.env.DEV ? "9999999999" : "");
+  const [password, setPassword] = useState(import.meta.env.DEV ? "Evanya@12345" : "");
   const [show, setShow] = useState(false);
-  const [role, setRole] = useState<Role>("Super Admin");
+  const [role, setRole] = useState<Role>("ADMIN");
   const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [tickerIndex, setTickerIndex] = useState(0);
@@ -75,7 +75,7 @@ function LoginPage() {
       // 2. If API auth succeeded via Direct endpoint
       if (responseOk && data?.token) {
         let userRole: Role = role;
-        if (data.user?.role === "ADMIN") userRole = "Super Admin";
+        if (data.user?.role === "ADMIN") userRole = "ADMIN";
 
         signIn({
           name: data.user?.fullName || "Evanya Admin",
@@ -354,10 +354,10 @@ function LoginPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-border/80 shadow-xl">
-                    {(["Super Admin", "Forest Administrator", "Forest Officer", "Inspector", "Viewer"] as Role[]).map((r) => (
+                    {(["ADMIN"] as Role[]).map((r) => (
                       <SelectItem key={r} value={r} className="font-medium text-xs py-2 cursor-pointer rounded-lg">
                         <div className="flex items-center gap-2">
-                          <span className={`h-1.5 w-1.5 rounded-full ${r === "Super Admin" ? "bg-amber-500" : "bg-primary"}`} />
+                          <span className={`h-1.5 w-1.5 rounded-full ${r === "ADMIN" ? "bg-amber-500" : "bg-primary"}`} />
                           <span>{r}</span>
                         </div>
                       </SelectItem>

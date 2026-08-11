@@ -19,6 +19,7 @@ import { Route as AppReportsRouteImport } from './routes/_app.reports'
 import { Route as AppRegisteredTreesRouteImport } from './routes/_app.registered-trees'
 import { Route as AppNotificationsRouteImport } from './routes/_app.notifications'
 import { Route as AppMovementsRouteImport } from './routes/_app.movements'
+import { Route as AppMastersRouteImport } from './routes/_app.masters'
 import { Route as AppMapRouteImport } from './routes/_app.map'
 import { Route as AppInspectionsRouteImport } from './routes/_app.inspections'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
@@ -83,6 +84,11 @@ const AppNotificationsRoute = AppNotificationsRouteImport.update({
 const AppMovementsRoute = AppMovementsRouteImport.update({
   id: '/movements',
   path: '/movements',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMastersRoute = AppMastersRouteImport.update({
+  id: '/masters',
+  path: '/masters',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMapRoute = AppMapRouteImport.update({
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AppDashboardRoute
   '/inspections': typeof AppInspectionsRoute
   '/map': typeof AppMapRoute
+  '/masters': typeof AppMastersRoute
   '/movements': typeof AppMovementsRoute
   '/notifications': typeof AppNotificationsRoute
   '/registered-trees': typeof AppRegisteredTreesRoute
@@ -200,6 +207,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AppDashboardRoute
   '/inspections': typeof AppInspectionsRoute
   '/map': typeof AppMapRoute
+  '/masters': typeof AppMastersRoute
   '/movements': typeof AppMovementsRoute
   '/notifications': typeof AppNotificationsRoute
   '/registered-trees': typeof AppRegisteredTreesRoute
@@ -228,6 +236,7 @@ export interface FileRoutesById {
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/inspections': typeof AppInspectionsRoute
   '/_app/map': typeof AppMapRoute
+  '/_app/masters': typeof AppMastersRoute
   '/_app/movements': typeof AppMovementsRoute
   '/_app/notifications': typeof AppNotificationsRoute
   '/_app/registered-trees': typeof AppRegisteredTreesRoute
@@ -257,6 +266,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/inspections'
     | '/map'
+    | '/masters'
     | '/movements'
     | '/notifications'
     | '/registered-trees'
@@ -284,6 +294,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/inspections'
     | '/map'
+    | '/masters'
     | '/movements'
     | '/notifications'
     | '/registered-trees'
@@ -311,6 +322,7 @@ export interface FileRouteTypes {
     | '/_app/dashboard'
     | '/_app/inspections'
     | '/_app/map'
+    | '/_app/masters'
     | '/_app/movements'
     | '/_app/notifications'
     | '/_app/registered-trees'
@@ -408,6 +420,13 @@ declare module '@tanstack/react-router' {
       path: '/movements'
       fullPath: '/movements'
       preLoaderRoute: typeof AppMovementsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/masters': {
+      id: '/_app/masters'
+      path: '/masters'
+      fullPath: '/masters'
+      preLoaderRoute: typeof AppMastersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/map': {
@@ -557,6 +576,7 @@ interface AppRouteChildren {
   AppDashboardRoute: typeof AppDashboardRoute
   AppInspectionsRoute: typeof AppInspectionsRoute
   AppMapRoute: typeof AppMapRoute
+  AppMastersRoute: typeof AppMastersRoute
   AppMovementsRoute: typeof AppMovementsRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppRegisteredTreesRoute: typeof AppRegisteredTreesRoute
@@ -579,6 +599,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppDashboardRoute: AppDashboardRoute,
   AppInspectionsRoute: AppInspectionsRoute,
   AppMapRoute: AppMapRoute,
+  AppMastersRoute: AppMastersRoute,
   AppMovementsRoute: AppMovementsRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppRegisteredTreesRoute: AppRegisteredTreesRoute,
