@@ -356,6 +356,7 @@ function InspectTaskPage() {
           </Table>
         </div>
       </Card>
+
     </div>
   );
 }

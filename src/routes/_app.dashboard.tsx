@@ -248,7 +248,7 @@ function Dashboard() {
   };
 
   const { byRegion, byStatus, trend, liveUhfFeed } = dashboardData;
-
+  console.log(liveUhfFeed, "liveUhfFeed8888")
   return (
     <div className="space-y-6 pb-8">
       {/* 1. HERO COMMAND BANNER */}

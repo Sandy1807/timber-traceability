@@ -19,7 +19,7 @@ function Page() {
   const [mod, setMod] = useState("all");
   const [loading, setLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [fetchedLogs, setFetchedLogs] = useState<any[]>([]);
 
   const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
@@ -75,7 +75,7 @@ function Page() {
       fetchAuditLogs();
     }, 500); // Debounce search
     return () => clearTimeout(timer);
-  }, [q, mod]);
+  }, [q, mod, itemsPerPage]);
 
   const baseData = fetchedLogs;
   const modules = Array.from(new Set(baseData.map((a) => a.module || a.entity).filter(Boolean)));
@@ -133,9 +133,25 @@ function Page() {
         
         {/* Pagination Controls */}
         {filteredRows.length > 0 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t bg-muted/10 mt-2 rounded-b-lg">
-            <div className="text-sm text-muted-foreground">
-              Showing {Math.min(filteredRows.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(filteredRows.length, currentPage * itemsPerPage)} of {filteredRows.length} entries
+          <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t bg-muted/10 mt-2 rounded-b-lg gap-3">
+            <div className="flex items-center gap-3">
+              <div className="text-sm text-muted-foreground">
+                Showing {Math.min(filteredRows.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(filteredRows.length, currentPage * itemsPerPage)} of {filteredRows.length} entries
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm text-muted-foreground">Show</span>
+                <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
+                  <SelectTrigger className="h-8 text-sm w-[70px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="20">20</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Button

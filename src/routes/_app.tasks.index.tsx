@@ -58,11 +58,11 @@ function TasksPage() {
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [typeFilter, setTypeFilter] = useState<string>("All");
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 5;
+  const [itemsPerPage, setItemsPerPage] = useState(5);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, typeFilter]);
+  }, [searchQuery, statusFilter, typeFilter, itemsPerPage]);
 
   const [loading, setLoading] = useState(true);
   const [fetchedTasks, setFetchedTasks] = useState<TacticalTask[]>([]);
@@ -507,9 +507,25 @@ function TasksPage() {
         
         {/* Pagination Controls */}
         {filteredTasks.length > 0 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20">
-            <div className="text-xs text-muted-foreground font-medium">
-              Showing {Math.min(filteredTasks.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(filteredTasks.length, currentPage * itemsPerPage)} of {filteredTasks.length} entries
+          <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20 gap-3">
+            <div className="flex items-center gap-3">
+              <div className="text-xs text-muted-foreground font-medium">
+                Showing {Math.min(filteredTasks.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(filteredTasks.length, currentPage * itemsPerPage)} of {filteredTasks.length} entries
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">Show</span>
+                <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
+                  <SelectTrigger className="h-7 text-xs w-[60px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="5">5</SelectItem>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="20">20</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Button

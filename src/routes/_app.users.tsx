@@ -89,11 +89,11 @@ function UsersPage() {
   const [fetchingGet, setFetchingGet] = useState(false);
   const [showGetPreview, setShowGetPreview] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 5;
+  const [itemsPerPage, setItemsPerPage] = useState(5);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, roleFilter]);
+  }, [searchQuery, roleFilter, itemsPerPage]);
 
   const handleViewChange = (mode: "list" | "create_user" | "assign_task", isEdit = false) => {
     setViewMode(mode);
@@ -919,9 +919,25 @@ function UsersPage() {
             
             {/* Pagination Controls */}
             {filteredUsers.length > 0 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20">
-                <div className="text-xs text-muted-foreground font-medium">
-                  Showing {Math.min(filteredUsers.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(filteredUsers.length, currentPage * itemsPerPage)} of {filteredUsers.length} entries
+              <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20 gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="text-xs text-muted-foreground font-medium">
+                    Showing {Math.min(filteredUsers.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(filteredUsers.length, currentPage * itemsPerPage)} of {filteredUsers.length} entries
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground">Show</span>
+                    <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
+                      <SelectTrigger className="h-7 text-xs w-[60px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="5">5</SelectItem>
+                        <SelectItem value="10">10</SelectItem>
+                        <SelectItem value="20">20</SelectItem>
+                        <SelectItem value="50">50</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -1315,7 +1331,7 @@ function UsersPage() {
                         <SelectValue placeholder="Select an active departmental user ID..." />
                       </SelectTrigger>
                       <SelectContent className="max-h-72 rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl shadow-2xl">
-                        {list.map((u) => (
+                        {list.filter((u) => u.role?.toUpperCase() !== "ADMIN").map((u) => (
                           <SelectItem key={u.id} value={u.id} className="py-2.5 rounded-lg cursor-pointer transition-colors">
                             <div className="flex items-center justify-between w-full pr-2 gap-3 text-xs">
                               <div className="flex items-center gap-2">
