@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth, useTheme } from "@/lib/auth";
+import { API_BASE_URL } from "@/lib/api/config";
 import { useEffect, useState } from "react";
 import UttarakhandLogo from "@/assets/uttarakhand-logo.png";
 
@@ -58,7 +59,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!session) return;
     const fetchUnreadCount = async () => {
       try {
-        const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
         const getAuthToken = () => {
           try {
             const sessionToken = JSON.parse(localStorage.getItem("tts.session") || "{}")?.token;

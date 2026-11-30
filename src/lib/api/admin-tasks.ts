@@ -1,4 +1,5 @@
 import { addAuditEntry, assignTaskToUser } from "../mock/data";
+import { API_BASE_URL } from "./config";
 
 const getValidAuthHeader = (request: Request): string => {
   const auth = request.headers.get("Authorization");
@@ -45,9 +46,9 @@ export async function handleAdminTasksApi(request: Request): Promise<Response> {
         module: "Tasks",
       });
 
-      // Forward/Proxy directly to external HirectX/Evanya gateway if possible
+      // Forward/Proxy directly to external Evanya gateway if possible
       try {
-        const extRes = await fetch("https://hirectx.com/evanya-dev/api/admin/tasks", {
+        const extRes = await fetch(`${API_BASE_URL}/api/admin/tasks`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

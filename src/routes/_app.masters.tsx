@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Plus, Search, MapPin, Map, Navigation, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "@/lib/api/config";
 
 export const Route = createFileRoute("/_app/masters")({
   head: () => ({ meta: [{ title: "Master Data Management" }] }),
@@ -62,8 +63,6 @@ function MastersPage() {
     divisionName: "",
     divisionType: "FOREST_DIVISION",
   });
-
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {

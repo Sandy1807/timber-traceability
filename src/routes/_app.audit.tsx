@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useMemo, useState, useEffect } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
+import { API_BASE_URL } from "@/lib/api/config";
 
 export const Route = createFileRoute("/_app/audit")({
   head: () => ({ meta: [{ title: "Audit Logs" }] }),
@@ -21,8 +22,6 @@ function Page() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [fetchedLogs, setFetchedLogs] = useState<any[]>([]);
-
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {

@@ -8,6 +8,7 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, User, MapPin, Trees, Calendar, Info, Activity, Clock } from "lucide-react";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { API_BASE_URL } from "@/lib/api/config";
 
 export const Route = createFileRoute("/_app/tasks/$taskId")({
   head: () => ({ meta: [{ title: "Inspect Task — Timber Traceability" }] }),
@@ -18,8 +19,6 @@ function InspectTaskPage() {
   const { taskId } = Route.useParams();
   const [taskData, setTaskData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {

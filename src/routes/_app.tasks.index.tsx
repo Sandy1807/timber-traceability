@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { users, type User } from "@/lib/mock/data";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "@/lib/api/config";
 import {
   ClipboardList,
   Search,
@@ -72,8 +73,6 @@ function TasksPage() {
     totalAssignedTasks: 0,
     completedMissions: 0
   });
-
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { FileBarChart, FileSpreadsheet, FileText, Download } from "lucide-react";
 import { toast } from "sonner";
 import { useState } from "react";
+import { API_BASE_URL } from "@/lib/api/config";
 
 export const Route = createFileRoute("/_app/reports")({
   head: () => ({ meta: [{ title: "Reports" }] }),
@@ -21,7 +22,6 @@ const REPORTS = [
 
 function Page() {
   const [loadingReport, setLoadingReport] = useState<string | null>(null);
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {

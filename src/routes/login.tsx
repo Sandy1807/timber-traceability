@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/mock/data";
 import { toast } from "sonner";
 import UttarakhandLogo from "@/assets/uttarakhand-logo.png";
+import { API_BASE_URL } from "@/lib/api/config";
 
 export const Route = createFileRoute("/login")({
   head: () => ({ meta: [{ title: "Sign in — Timber Traceability System Pro" }] }),
@@ -55,9 +56,9 @@ function LoginPage() {
       let data: any = null;
       let responseOk = false;
 
-      // 1. Query direct API endpoint only (`https://hirectx.com/evanya-dev/api/auth/signin`)
+      // 1. Query direct API endpoint only (`${API_BASE_URL}/api/auth/signin`)
       try {
-        const directRes = await fetch("https://hirectx.com/evanya-dev/api/auth/signin", {
+        const directRes = await fetch(`${API_BASE_URL}/api/auth/signin`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ phone: phone.trim(), password }),

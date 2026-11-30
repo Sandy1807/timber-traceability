@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { API_BASE_URL } from "@/lib/api/config";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -150,8 +151,6 @@ function Dashboard() {
       { id: "LOG-904", tag: "TAG-2026-34011", location: "Nainital Highlands Sec 4", officer: "Sunita Verma (RO)", status: "Verified OK", time: "5 mins ago", rssi: "-52 dBm" },
     ]
   });
-
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {

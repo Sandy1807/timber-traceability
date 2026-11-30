@@ -1,3 +1,5 @@
+import { API_BASE_URL } from "./config";
+
 const getValidAuthHeader = (request: Request): string => {
   const auth = request.headers.get("Authorization");
   if (auth && auth.startsWith("Bearer ") && !auth.includes("admin-token") && !auth.includes("admin-secret")) {
@@ -180,9 +182,9 @@ export async function handleLocationsApi(
   const districtId = url.searchParams.get("districtId") || "";
   const authorityType = url.searchParams.get("authorityType") || "";
 
-  // Attempt to proxy to official HirectX enterprise gateway first
+  // Attempt to proxy to official Evanya gateway first
   try {
-    const extUrl = new URL(`https://hirectx.com/evanya-dev/api/locations/${endpoint}`);
+    const extUrl = new URL(`${API_BASE_URL}/api/locations/${endpoint}`);
     if (stateId) extUrl.searchParams.set("stateId", stateId);
     if (districtId) extUrl.searchParams.set("districtId", districtId);
     if (authorityType) extUrl.searchParams.set("authorityType", authorityType);

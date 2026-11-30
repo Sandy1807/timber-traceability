@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { users, regions, type Role, type User } from "@/lib/mock/data";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "@/lib/api/config";
 import {
   Plus,
   ArrowLeft,
@@ -202,8 +203,6 @@ function UsersPage() {
   const activeOfficers = list.filter((u) => u.active && (u.role === "Forest Officer" || u.role === "Inspector")).length;
   const assignedTasksCount = list.filter((u) => u.assignedTask).length;
   const totalAllocatedTags = list.reduce((acc, u) => acc + (u.assignedTask?.numberOfTags ?? (u.assignedTask ? 50 : 0)), 0);
-
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {

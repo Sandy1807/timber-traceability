@@ -4,6 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { format } from "date-fns";
 import { AlertTriangle, Clock, ShieldAlert, BadgeAlert } from "lucide-react";
 import { useState, useEffect } from "react";
+import { API_BASE_URL } from "@/lib/api/config";
 
 export const Route = createFileRoute("/_app/notifications")({
   head: () => ({ meta: [{ title: "Notifications" }] }),
@@ -19,7 +20,6 @@ const ICONS = {
 
 function Page() {
   const [notifications, setNotifications] = useState<any[]>([]);
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {
