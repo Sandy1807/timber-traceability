@@ -1,25 +1,22 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { loadEnv, type ConfigEnv } from "vite";
+import { validateApiBase, validateVercelApiBase } from "./src/lib/api-base";
 
-export default defineConfig({
+const config = defineConfig({
   nitro: true,
-
   tanstackStart: {
     server: {
       entry: "server",
     },
   },
-
-  vite: {
-    server: {
-      port: 8081,
-      proxy: {
-        "/api/evanya": {
-          target: "https://staging.evanya.in/api",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/evanya/, ""),
-          secure: false,
-        },
-      },
-    },
-  },
+  vite: { server: { port: 8081 } },
 });
+
+export default function evanyaConfig(env: ConfigEnv) {
+  const apiBase = validateApiBase(
+    loadEnv(env.mode, process.cwd(), "VITE_").VITE_API_BASE_URL,
+    env.command === "serve",
+  );
+  validateVercelApiBase(apiBase, process.env.VERCEL_ENV);
+  return config(env);
+}

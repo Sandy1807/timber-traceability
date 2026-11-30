@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/lib/api-client";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
@@ -18,7 +19,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth, useTheme } from "@/lib/auth";
-import { API_BASE_URL } from "@/lib/api/config";
 import { useEffect, useState } from "react";
 import UttarakhandLogo from "@/assets/uttarakhand-logo.png";
 

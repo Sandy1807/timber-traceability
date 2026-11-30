@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -5,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { FileBarChart, FileSpreadsheet, FileText, Download } from "lucide-react";
 import { toast } from "sonner";
 import { useState } from "react";
-import { API_BASE_URL } from "@/lib/api/config";
 
 export const Route = createFileRoute("/_app/reports")({
   head: () => ({ meta: [{ title: "Reports" }] }),

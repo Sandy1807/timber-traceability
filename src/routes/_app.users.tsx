@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,12 +11,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { users, regions, type Role, type User } from "@/lib/mock/data";
+import { regions, type Role, type User } from "@/lib/mock/data";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { API_BASE_URL } from "@/lib/api/config";
 import {
   Plus,
   ArrowLeft,
@@ -38,13 +37,7 @@ import {
   KeyRound,
   Eye,
   EyeOff,
-  MessageSquare,
-  Navigation,
-  Copy,
   ExternalLink,
-  Share2,
-  CheckCircle2,
-  Send,
 } from "lucide-react";
 
 export const Route = createFileRoute("/_app/users")({
@@ -177,14 +170,6 @@ function UsersPage() {
   const [openDivisionCombo, setOpenDivisionCombo] = useState(false);
   const [manualLocationMode, setManualLocationMode] = useState(false);
 
-  // SMS Location Dispatch states
-  const [sendLocationSms, setSendLocationSms] = useState(true);
-  const [officerSmsPhone, setOfficerSmsPhone] = useState("");
-  const [showSmsModal, setShowSmsModal] = useState(false);
-  const [smsSentResult, setSmsSentResult] = useState<any>(null);
-  const [sendingSms, setSendingSms] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
-
   const filteredUsers = list.filter((u) => {
     const matchesSearch =
       u.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -204,6 +189,7 @@ function UsersPage() {
   const assignedTasksCount = list.filter((u) => u.assignedTask).length;
   const totalAllocatedTags = list.reduce((acc, u) => acc + (u.assignedTask?.numberOfTags ?? (u.assignedTask ? 50 : 0)), 0);
 
+
   const getAuthToken = () => {
     try {
       const sessionToken = JSON.parse(localStorage.getItem("tts.session") || "{}")?.token;
@@ -212,7 +198,7 @@ function UsersPage() {
     return (
       localStorage.getItem("adminToken") ||
       localStorage.getItem("token") ||
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI3ZDI2ZTc2OS05YzNmLTQwMmYtYWE1Yy1jNWZkYTk4MzQ5NDkiLCJyb2xlIjoiQURNSU4iLCJpYXQiOjE3ODM1ODkyMTksImV4cCI6MTc4NDE5NDAxOX0.W3Avbz1WnoQ_8UPI2OnwnXLJ5Fn8q1RFiXQ4NhupEkw"
+      ""
     );
   };
 
@@ -363,8 +349,8 @@ function UsersPage() {
       const rawList = data?.users || data?.data || (Array.isArray(data) ? data : null);
       if (resOk && (data?.success || rawList) && Array.isArray(rawList)) {
         toast.success(`Extracted ${data?.count ?? rawList.length} real users from ${API_BASE_URL}/api/admin/users`);
-        const mapped: User[] = rawList.map((u: any) => ({
-          id: u.id || `U-${Math.floor(100 + Math.random() * 899)}`,
+        const mapped: User[] = rawList.filter((u) => typeof u?.id === "string" && u.id).map((u: any) => ({
+          id: u.id,
           name: u.fullName || u.name || "Unknown User",
           email: u.email || `${(u.phone || "user").replace(/[^0-9a-z]/gi, "")}@evanya.gov.in`,
           phone: u.phone || "N/A",
@@ -375,12 +361,13 @@ function UsersPage() {
         }));
         setList(mapped);
       } else {
-        // Fallback to local default data if remote unreachable
-        if (list.length === 0) setList(users);
+        setList([]);
+        toast.error("Unable to load officers from the backend.");
       }
     } catch (err: any) {
       console.error("GET API error:", err);
-      if (list.length === 0) setList(users);
+      setList([]);
+      toast.error("Unable to load officers from the backend.");
     }
   };
 
@@ -432,7 +419,11 @@ function UsersPage() {
         }
       } catch (extErr) { }
 
-      // Update local state immediately
+      if (!resOk || data?.success === false) {
+        throw new Error("The backend did not confirm the officer change.");
+      }
+
+      // Update local state after the backend succeeds
       if (selectedUserId) {
         setList((prev) =>
           prev.map((u) =>
@@ -450,17 +441,7 @@ function UsersPage() {
         );
         toast.success(data?.message || `Officer "${fullName}" profile updated successfully.`);
       } else {
-        const newUserId = data?.user?.id || `U-${String(list.length + 1).padStart(3, "0")}`;
-        const newUser: User = {
-          id: newUserId,
-          name: payload.fullName,
-          email: `${payload.phone.replace(/[^0-9a-z]/gi, "")}@evanya.gov.in`,
-          phone: payload.phone,
-          role: payload.role,
-          active: payload.active,
-          region: payload.region,
-        };
-        setList((prev) => [newUser, ...prev]);
+        await fetchUsersWithTaskFromApi();
         toast.success(data?.message || `Departmental User "${fullName}" created successfully.`);
       }
 
@@ -497,55 +478,6 @@ function UsersPage() {
     const locationLabel = `${areaName}, ${districtName}, ${stateName}`;
 
     return { stateName, districtName, areaName, lat, lng, mapsUrl, locationLabel };
-  };
-
-  // Quick SMS Dispatch helper from table or action buttons
-  const sendLocationSmsToOfficer = async (u: User) => {
-    if (!u.assignedTask) {
-      toast.info(`No active mission assigned to ${u.name}. Assign a task first.`);
-      return;
-    }
-    setSendingSms(true);
-    try {
-      const task = u.assignedTask;
-      const matchedRegion = regions.find((r) => r.name.toLowerCase().includes((u.region || "").toLowerCase()));
-      const lat = matchedRegion ? matchedRegion.center[0] : 30.3165;
-      const lng = matchedRegion ? matchedRegion.center[1] : 78.0322;
-      const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
-      const locationLabel = u.region || "Dehradun Forest Division, Uttarakhand";
-      const targetPhone = u.phone || "9876543210";
-
-      const smsPayload = {
-        phone: targetPhone,
-        officerName: u.name,
-        taskTitle: task.title,
-        locationName: locationLabel,
-        mapsUrl,
-        numberOfTrees: task.numberOfTrees,
-        tagType: task.tagType || "UHF",
-        tagBatchRange: task.tagBatchRange,
-      };
-
-      const res = await fetch("/api/admin/sms/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(smsPayload),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setSmsSentResult(data);
-        setShowSmsModal(true);
-        toast.success(`📍 Google Maps Location SMS dispatched to ${u.name} (${targetPhone})!`);
-      } else {
-        toast.error("Failed to send location SMS via gateway.");
-      }
-    } catch (err) {
-      console.error("SMS error:", err);
-      toast.error("Error dispatching SMS.");
-    } finally {
-      setSendingSms(false);
-    }
   };
 
   // Handler 2: Separate Task & Tag Quota Assignment (task alag assign karo sath me usko kitne tag assign karna h wo bhi do)
@@ -602,8 +534,13 @@ function UsersPage() {
         console.error("Error calling HirectX API /api/admin/tasks:", extErr);
       }
 
+      if (!resOk || data?.success === false) {
+        throw new Error("The backend did not confirm the task assignment.");
+      }
+
+      const taskId = data?.data?.task?.id ?? data?.task?.id;
       const assignedTaskObj = {
-        id: data?.data?.task?.id || `task-${Date.now()}`,
+        id: typeof taskId === "string" ? taskId : undefined,
         title: payload.title,
         description: payload.description,
         status: "PENDING" as const,
@@ -631,45 +568,9 @@ function UsersPage() {
         })
       );
 
-      // Automatic SMS Location Dispatch with Google Maps link
-      if (sendLocationSms) {
-        try {
-          const targetOfficer = list.find((u) => u.id === selectedUserId);
-          const loc = getComputedLocation();
-          const recipientPhone = officerSmsPhone || targetOfficer?.phone || "9876543210";
-
-          const smsRes = await fetch("/api/admin/sms/send", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              phone: recipientPhone,
-              officerName: targetOfficer?.name || "Forest Officer",
-              taskTitle: payload.title,
-              locationName: loc.locationLabel,
-              mapsUrl: loc.mapsUrl,
-              numberOfTrees: payload.numberOfTrees,
-              tagType: payload.tagType,
-              tagBatchRange: payload.tagBatchRange,
-            }),
-          });
-
-          if (smsRes.ok) {
-            const smsData = await smsRes.json();
-            setSmsSentResult(smsData);
-            setShowSmsModal(true);
-            toast.success(`📍 Google Maps SMS location link sent to ${targetOfficer?.name} (${recipientPhone})!`);
-          }
-        } catch (smsErr) {
-          console.error("SMS dispatch error:", smsErr);
-        }
-      } else {
-        toast.success(`Assigned task "${taskTitle}" (${payload.type}) to selected officer!`);
-      }
-
+      toast.success(`Assigned task "${taskTitle}" (${payload.type}) to selected officer!`);
       await fetchUsersWithTaskFromApi();
-      if (!sendLocationSms) {
-        handleViewChange("list");
-      }
+      handleViewChange("list");
     } catch (err) {
       console.error("API error:", err);
       await fetchUsersWithTaskFromApi();
@@ -1003,25 +904,11 @@ function UsersPage() {
                             >
                               <KeyRound className="h-4 w-4" />
                             </Button>
-                            {u.assignedTask && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                title="Send Google Maps Location SMS to Officer"
-                                onClick={() => sendLocationSmsToOfficer(u)}
-                                disabled={sendingSms}
-                                className="h-8 px-2.5 rounded-full text-[11px] font-bold border-emerald-500/30 text-emerald-600 bg-emerald-500/5 hover:bg-emerald-500/15 hover:text-emerald-700 hover:border-emerald-500/50 shadow-sm transition-all gap-1.5"
-                              >
-                                <Navigation className="h-3 w-3 text-emerald-600" />
-                                <span>SMS Map</span>
-                              </Button>
-                            )}
                             <Button
                               size="sm"
                               variant="outline"
                               onClick={() => {
                                 setSelectedUserId(u.id);
-                                if (u.phone) setOfficerSmsPhone(u.phone);
                                 handleViewChange("assign_task");
                                 toast.info(`Assigning task & tags specifically to ${u.name}`);
                               }}
@@ -1361,11 +1248,7 @@ function UsersPage() {
                     </Label>
                     <Select
                       value={selectedUserId}
-                      onValueChange={(val) => {
-                        setSelectedUserId(val);
-                        const off = list.find((u) => u.id === val);
-                        if (off?.phone) setOfficerSmsPhone(off.phone);
-                      }}
+                      onValueChange={setSelectedUserId}
                     >
                       <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-bold text-xs shadow-inner transition-all hover:border-amber-500/40">
                         <SelectValue placeholder="Select an active departmental user ID..." />
@@ -1622,117 +1505,18 @@ function UsersPage() {
                 </div>
               </div>
 
-              {/* Step 4: SMS Notification & Google Maps Location Link Dispatch */}
-              <div className="space-y-4 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-cyan-500/10 p-5 border border-emerald-500/35 shadow-sm relative overflow-hidden backdrop-blur-md">
-                <div className="absolute top-0 right-0 -mt-10 -mr-10 h-32 w-32 rounded-full bg-emerald-500/10 blur-2xl pointer-events-none" />
-                <div className="flex items-center justify-between border-b border-emerald-500/25 pb-3 relative z-10 flex-wrap gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="h-9 w-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shadow-inner shrink-0">
-                      <MessageSquare className="h-4.5 w-4.5" />
-                    </div>
-                    <div>
-                      <h3 className="font-display font-black text-sm sm:text-base text-foreground tracking-tight flex items-center gap-2">
-                        <span>SMS Location Dispatch (Google Maps Link)</span>
-                        <Badge className="bg-emerald-600/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-mono font-bold">
-                          AUTO-DISPATCH
-                        </Badge>
-                      </h3>
-                      <p className="text-xs text-muted-foreground font-medium">
-                        Automatically send Google Maps location link via SMS to officer's mobile phone upon task allocation
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 bg-background/60 px-3 py-1.5 rounded-xl border border-emerald-500/30">
-                    <span className="text-xs font-bold text-foreground">
-                      {sendLocationSms ? "SMS Enabled" : "SMS Disabled"}
-                    </span>
-                    <Switch
-                      checked={sendLocationSms}
-                      onCheckedChange={setSendLocationSms}
-                      className="data-[state=checked]:bg-emerald-600 scale-105"
-                    />
-                  </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5">
+                <div>
+                  <h3 className="text-sm font-bold">Survey location</h3>
+                  <p className="text-xs text-muted-foreground">{getComputedLocation().locationLabel}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">SMS notifications are disabled for this release.</p>
                 </div>
-
-                {sendLocationSms && (
-                  <div className="space-y-4 relative z-10 pt-1">
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      {/* Officer Mobile Number */}
-                      <div className="space-y-2">
-                        <Label htmlFor="officerSmsPhone" className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center justify-between min-h-[20px]">
-                          <span>Officer Mobile Number</span>
-                          <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">SMS RECIPIENT</span>
-                        </Label>
-                        <div className="relative group">
-                          <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-600" />
-                          <Input
-                            id="officerSmsPhone"
-                            value={
-                              officerSmsPhone ||
-                              (list.find((u) => u.id === selectedUserId)?.phone || "")
-                            }
-                            onChange={(e) => setOfficerSmsPhone(e.target.value)}
-                            placeholder="e.g. 9876543210"
-                            className="pl-9.5 h-10 rounded-xl bg-background/90 border-emerald-500/40 font-mono font-bold text-xs shadow-inner"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Google Maps Location Preview & Test Link */}
-                      <div className="space-y-2 sm:col-span-2">
-                        <Label className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center justify-between min-h-[20px]">
-                          <span>Generated Google Maps Link</span>
-                          <span className="text-[10px] font-mono text-muted-foreground">CLICK TO TEST NAVIGATION</span>
-                        </Label>
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 flex items-center gap-2 px-3 h-10 rounded-xl bg-background/90 border border-emerald-500/40 font-mono text-xs text-foreground truncate shadow-inner">
-                            <MapPin className="h-4 w-4 text-emerald-600 shrink-0" />
-                            <span className="truncate">{getComputedLocation().mapsUrl}</span>
-                          </div>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => window.open(getComputedLocation().mapsUrl, "_blank")}
-                            className="h-10 px-3.5 rounded-xl border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold gap-1.5 shrink-0"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            <span>Preview Map</span>
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* SMS Message Preview Box */}
-                    <div className="rounded-xl border border-emerald-500/30 bg-card/80 p-3.5 backdrop-blur-sm space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div className="text-[11px] font-bold text-muted-foreground flex items-center gap-1.5 uppercase tracking-wider">
-                          <MessageSquare className="h-3.5 w-3.5 text-emerald-600" />
-                          <span>SMS Text Preview (Dispatched via Government SMS Gateway):</span>
-                        </div>
-                        <span className="text-[10px] font-mono bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">
-                          NIC-Gov-SMS
-                        </span>
-                      </div>
-                      <div className="bg-background/90 p-3 rounded-lg border border-border/70 font-mono text-xs leading-relaxed text-foreground select-all space-y-1">
-                        <div className="font-bold text-emerald-700 dark:text-emerald-400">
-                          [UK FOREST DEPT] Task Assigned: "{taskTitle || "Forest Survey & Tagging"}"
-                        </div>
-                        <div className="text-muted-foreground text-[11px]">
-                          Officer: {list.find((u) => u.id === selectedUserId)?.name || "Officer"} | Target: {numberOfTrees || 10} Trees ({tagType})
-                        </div>
-                        <div className="text-[11px] text-foreground">
-                          📍 Site Location: {getComputedLocation().locationLabel}
-                        </div>
-                        <div className="text-primary font-bold break-all flex items-center gap-1 text-[11px]">
-                          🗺️ Google Maps: <a href={getComputedLocation().mapsUrl} target="_blank" rel="noopener noreferrer" className="underline">{getComputedLocation().mapsUrl}</a>
-                        </div>
-                        <div className="text-[10px] text-muted-foreground italic">
-                          Click this link on your mobile phone to open Google Maps navigation to the survey site.
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <Button asChild variant="outline" className="gap-1.5">
+                  <a href={getComputedLocation().mapsUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Preview Map
+                  </a>
+                </Button>
               </div>
 
               <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-5 border-t border-border/70">
@@ -1752,12 +1536,12 @@ function UsersPage() {
                   {loading ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Assigning Task & Sending Location SMS...
+                      Assigning Task...
                     </>
                   ) : (
                     <>
                       <ClipboardList className="mr-2 h-4 w-4" />
-                      Assign Task & Send Location SMS
+                      Assign Task
                     </>
                   )}
                 </Button>
@@ -1767,139 +1551,6 @@ function UsersPage() {
         </Card>
       )}
 
-      {/* SMS Dispatch Confirmation Modal */}
-      <Dialog open={showSmsModal} onOpenChange={setShowSmsModal}>
-        <DialogContent className="max-w-md rounded-2xl border-emerald-500/40 bg-gradient-to-b from-card via-card to-background shadow-2xl p-6">
-          <DialogHeader className="space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                <span>SMS DISPATCH SUCCESSFUL</span>
-              </div>
-              <Badge className="bg-emerald-600 text-white text-[10px] font-mono">DELIVERED</Badge>
-            </div>
-            <DialogTitle className="text-xl font-display font-black text-foreground">
-              Google Maps Location Sent via SMS
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground font-medium">
-              The survey site GPS coordinates and Google Maps navigation link have been dispatched to the officer's phone number.
-            </DialogDescription>
-          </DialogHeader>
-
-          {smsSentResult && (
-            <div className="space-y-4 my-2">
-              <div className="p-3.5 rounded-xl bg-muted/40 border border-border/80 space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground font-medium">Recipient Officer:</span>
-                  <span className="font-bold text-foreground">{smsSentResult.recipient?.name}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground font-medium">Mobile Number:</span>
-                  <span className="font-mono font-bold text-emerald-600">{smsSentResult.recipient?.phone}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground font-medium">Delivery Status:</span>
-                  <span className="font-mono font-bold text-emerald-600 flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                    Sent via NIC Gov SMS Gateway
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground font-medium">Message Reference ID:</span>
-                  <span className="font-mono text-muted-foreground">{smsSentResult.messageId}</span>
-                </div>
-              </div>
-
-              {/* Google Maps Link Box */}
-              <div className="space-y-1.5">
-                <Label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                  Dispatched Google Maps Link
-                </Label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    readOnly
-                    value={smsSentResult.task?.mapsUrl || ""}
-                    className="font-mono text-xs h-9 bg-background/80 border-border/80"
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      if (smsSentResult.task?.mapsUrl) {
-                        navigator.clipboard.writeText(smsSentResult.task.mapsUrl);
-                        setCopiedLink(true);
-                        toast.success("Maps link copied to clipboard!");
-                        setTimeout(() => setCopiedLink(false), 2500);
-                      }
-                    }}
-                    className="h-9 px-3 gap-1 shrink-0 text-xs font-bold"
-                  >
-                    {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copiedLink ? "Copied" : "Copy"}</span>
-                  </Button>
-                </div>
-              </div>
-
-              {/* Direct Communication Buttons */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    const phone = smsSentResult.recipient?.phone?.replace(/[^0-9]/g, "") || "";
-                    const text = encodeURIComponent(smsSentResult.smsText || "");
-                    window.open(`sms:${phone}?body=${text}`, "_blank");
-                  }}
-                  className="h-9 rounded-xl border-border/80 text-xs font-bold gap-1.5 hover:bg-muted"
-                >
-                  <Phone className="h-3.5 w-3.5 text-primary" />
-                  <span>Open SMS App</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    const phone = smsSentResult.recipient?.phone?.replace(/[^0-9]/g, "") || "";
-                    const text = encodeURIComponent(smsSentResult.smsText || "");
-                    window.open(`https://wa.me/${phone}?text=${text}`, "_blank");
-                  }}
-                  className="h-9 rounded-xl border-emerald-500/30 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-bold gap-1.5"
-                >
-                  <Share2 className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>WhatsApp Backup</span>
-                </Button>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter className="flex sm:justify-between items-center gap-2 pt-2 border-t border-border/70">
-            <Button
-              type="button"
-              variant="default"
-              onClick={() => {
-                if (smsSentResult?.task?.mapsUrl) {
-                  window.open(smsSentResult.task.mapsUrl, "_blank");
-                }
-              }}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9 px-4 gap-1.5 rounded-xl shadow-md"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>Open in Google Maps</span>
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setShowSmsModal(false);
-                handleViewChange("list");
-              }}
-              className="text-xs font-bold h-9 px-4 rounded-xl"
-            >
-              Done & Return
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

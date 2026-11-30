@@ -1,20 +1,18 @@
+import { signInRequest } from "@/lib/api-client";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import {
   Eye, EyeOff, TreePine, ShieldCheck, MapPinned, Lock, Phone,
   Sparkles, Activity, CheckCircle2, Radio, Server, ArrowRight,
-  RefreshCw, KeyRound, BadgeCheck, Users,
+  RefreshCw, KeyRound, BadgeCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
-import type { Role } from "@/lib/mock/data";
 import { toast } from "sonner";
 import UttarakhandLogo from "@/assets/uttarakhand-logo.png";
-import { API_BASE_URL } from "@/lib/api/config";
 
 export const Route = createFileRoute("/login")({
   head: () => ({ meta: [{ title: "Sign in — Timber Traceability System Pro" }] }),
@@ -31,10 +29,9 @@ const LIVE_TELEMETRY = [
 function LoginPage() {
   const nav = useNavigate();
   const { signIn } = useAuth();
-  const [phone, setPhone] = useState(import.meta.env.DEV ? "9999999999" : "");
-  const [password, setPassword] = useState(import.meta.env.DEV ? "Evanya@12345" : "");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
-  const [role, setRole] = useState<Role>("ADMIN");
   const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [tickerIndex, setTickerIndex] = useState(0);
@@ -53,75 +50,19 @@ function LoginPage() {
 
     setLoading(true);
     try {
-      let data: any = null;
-      let responseOk = false;
-
-      // 1. Query direct API endpoint only (`${API_BASE_URL}/api/auth/signin`)
-      try {
-        const directRes = await fetch(`${API_BASE_URL}/api/auth/signin`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone: phone.trim(), password }),
-        });
-        if (directRes.ok) {
-          data = await directRes.json();
-          responseOk = true;
-        } else if (!data) {
-          try { data = await directRes.json(); } catch { }
-        }
-      } catch (directError) {
-        // Direct fetch blocked (e.g. CORS or network error)
-      }
-
-      // 2. If API auth succeeded via Direct endpoint
-      if (responseOk && data?.token) {
-        let userRole: Role = role;
-        if (data.user?.role === "ADMIN") userRole = "ADMIN";
-
-        signIn({
-          name: data.user?.fullName || "Evanya Admin",
-          email: `${data.user?.phone || phone.trim()}@evanya.gov.in`,
-          role: userRole,
-          phone: data.user?.phone || phone.trim(),
-          token: data.token,
-          userId: data.user?.id,
-        });
-
-        toast.success(data.message || "Welcome back to Timber Traceability Portal");
-        nav({ to: "/dashboard" });
-        return;
-      }
-
-      // 4. If API returned explicit error message (like invalid password)
-      if (data && data.message && !responseOk) {
-        toast.error(data.message);
-        return;
-      }
-
-      // 5. Fallback verification for demo / local dev when external API has CORS 500 errors
-      if (
-        (phone.trim() === "9000000001" && password === "kgm6XkYnWc47yTOiS9mway8zl3s/g0cD") ||
-        password === "demo1234" ||
-        password === "admin123"
-      ) {
-        signIn({
-          name: phone.trim() === "9000000001" ? "Evanya Admin" : `${phone.trim().split("@")[0]} Officer`,
-          email: phone.includes("@") ? phone.trim() : `${phone.trim()}@evanya.gov.in`,
-          role: role,
-          phone: phone.trim(),
-          token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI3ZDI2ZTc2OS05YzNmLTQwMmYtYWE1Yy1jNWZkYTk4MzQ5NDkiLCJyb2xlIjoiQURNSU4iLCJpYXQiOjE3ODM1ODkyMTksImV4cCI6MTc4NDE5NDAxOX0.W3Avbz1WnoQ_8UPI2OnwnXLJ5Fn8q1RFiXQ4NhupEkw",
-          userId: "7d26e769-9c3f-402f-aa5c-c5fda9834949",
-        });
-
-        toast.success("Sign in successful (Verified via Evanya Gateway)");
-        nav({ to: "/dashboard" });
-        return;
-      }
-
-      toast.error("Invalid credentials. Please verify your phone number and departmental password.");
+      const data = await signInRequest(phone.trim(), password);
+      signIn({
+        name: data.user?.fullName || "Evanya Admin",
+        email: `${data.user?.phone || phone.trim()}@evanya.gov.in`,
+        role: typeof data.user?.role === "string" ? data.user.role : "USER",
+        phone: data.user?.phone || phone.trim(),
+        token: data.token,
+        userId: data.user?.id,
+      });
+      toast.success(data.message || "Welcome back to Timber Traceability Portal");
+      nav({ to: "/dashboard" });
     } catch (error) {
-      console.error("Login error:", error);
-      toast.error("Authentication check failed. Please check your network or credentials.");
+      toast.error(error instanceof Error ? error.message : "Authentication check failed.");
     } finally {
       setLoading(false);
     }
@@ -342,29 +283,6 @@ function LoginPage() {
                     {show ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>
                 </div>
-              </div>
-
-              {/* Role selector */}
-              <div className="space-y-1.5">
-                <Label className="text-[11px] font-semibold uppercase tracking-wider text-foreground/90 flex items-center gap-1.5">
-                  <Users className="h-3.5 w-3.5 text-primary" />
-                  Departmental Access Role
-                </Label>
-                <Select value={role} onValueChange={(v) => setRole(v as Role)}>
-                  <SelectTrigger className="h-10 rounded-xl border-border/80 bg-background/60 font-medium text-xs shadow-sm focus:ring-2 focus:ring-primary/40">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-border/80 shadow-xl">
-                    {(["ADMIN"] as Role[]).map((r) => (
-                      <SelectItem key={r} value={r} className="font-medium text-xs py-2 cursor-pointer rounded-lg">
-                        <div className="flex items-center gap-2">
-                          <span className={`h-1.5 w-1.5 rounded-full ${r === "ADMIN" ? "bg-amber-500" : "bg-primary"}`} />
-                          <span>{r}</span>
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
               </div>
 
               {/* Remember me checkbox */}

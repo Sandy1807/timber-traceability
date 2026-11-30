@@ -1,10 +1,10 @@
+import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { format } from "date-fns";
 import { AlertTriangle, Clock, ShieldAlert, BadgeAlert } from "lucide-react";
 import { useState, useEffect } from "react";
-import { API_BASE_URL } from "@/lib/api/config";
 
 export const Route = createFileRoute("/_app/notifications")({
   head: () => ({ meta: [{ title: "Notifications" }] }),

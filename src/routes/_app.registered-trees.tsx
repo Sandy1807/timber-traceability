@@ -1,3 +1,5 @@
+import { resolveUploadUrl } from "@/lib/upload-url";
+import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,7 +13,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Trees, Activity, Loader2, Edit2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { API_BASE_URL } from "@/lib/api/config";
 
 export const Route = createFileRoute("/_app/registered-trees")({
   head: () => ({ meta: [{ title: "Registered Trees — Timber Traceability" }] }),
@@ -39,7 +40,7 @@ function RegisteredTreesPage() {
     return (
       localStorage.getItem("adminToken") ||
       localStorage.getItem("token") ||
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI3ZDI2ZTc2OS05YzNmLTQwMmYtYWE1Yy1jNWZkYTk4MzQ5NDkiLCJyb2xlIjoiQURNSU4iLCJpYXQiOjE3ODM1ODkyMTksImV4cCI6MTc4NDE5NDAxOX0.W3Avbz1WnoQ_8UPI2OnwnXLJ5Fn8q1RFiXQ4NhupEkw"
+      ""
     );
   };
 
@@ -101,24 +102,11 @@ function RegisteredTreesPage() {
           const fetchedTrees = await Promise.all(treePromises);
           const validTrees = fetchedTrees.filter(t => t != null && Object.keys(t).length > 0);
 
-          const mapRecord = (record: any, index: number, isFirst: boolean = false) => {
+          const mapRecord = (record: any, index: number) => {
             const hasCoords = record.gpsLocation?.coordinates && Array.isArray(record.gpsLocation.coordinates);
-
-            if (isFirst) {
-              console.log("🔍 DEBUG - First Tree Record from API:", record);
-            }
-
-            const buildImgUrl = (p: any) => {
-              if (!p) return null;
-              if (p.url && p.url.startsWith('http')) return p.url;
-              if (p.fileName) return `${API_BASE_URL}/uploads/${p.fileName}`;
-              return p.uri || p.url;
-            };
-
-            let photoUrl = buildImgUrl(record.photos?.find((photo: any) => photo.category === "FULL_PHOTO"))
-              || buildImgUrl(record.photos?.[0])
-              || (typeof record.photo === 'string' ? record.photo : buildImgUrl(record.photo))
-              || null;
+            const photoUrl = resolveUploadUrl(record.photos?.find((photo: any) => photo.category === "FULL_PHOTO"), API_BASE_URL)
+              || resolveUploadUrl(record.photos?.[0], API_BASE_URL)
+              || resolveUploadUrl(record.photo, API_BASE_URL);
 
             return {
               uin: record.aadharNumber || record.tagId || record.uin || "UNKNOWN-UIN",
@@ -137,7 +125,7 @@ function RegisteredTreesPage() {
             };
           };
 
-          const allTreeRecords = validTrees.map((r: any, idx: number) => mapRecord(r, idx, idx === 0));
+          const allTreeRecords = validTrees.map((r: any, idx: number) => mapRecord(r, idx));
 
           if (allTreeRecords.length > 0) {
             // Sort by descending rawDate so newest registrations appear on top
@@ -298,7 +286,8 @@ function RegisteredTreesPage() {
                             <h2 className="text-xl font-bold mb-4 font-display">Tree Photos ({record.photos?.length || 1})</h2>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                               {record.photos && record.photos.length > 0 ? record.photos.map((p: any, idx: number) => {
-                                const imgUrl = p.url?.startsWith('http') ? p.url : (p.fileName ? `${API_BASE_URL}/uploads/${p.fileName}` : (p.uri || p.url));
+                                const imgUrl = resolveUploadUrl(p, API_BASE_URL);
+                                if (!imgUrl) return null;
                                 return (
                                   <div key={idx} className="space-y-2 bg-muted/20 p-2 rounded-xl border border-border/30">
                                     <img src={imgUrl} onError={(e) => { e.currentTarget.src = "https://placehold.co/600x400/e2e8f0/64748b?text=Photo+Unavailable" }} alt={`Tree ${p.category || idx}`} className="w-full h-auto max-h-[60vh] rounded-lg object-contain shadow-md" />
