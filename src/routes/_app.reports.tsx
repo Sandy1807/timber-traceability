@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +22,6 @@ const REPORTS = [
 
 function Page() {
   const [loadingReport, setLoadingReport] = useState<string | null>(null);
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {

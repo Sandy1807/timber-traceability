@@ -58,6 +58,7 @@ export interface Movement {
 }
 
 export interface AssignedTask {
+  id?: string;
   title: string;
   description: string;
   authorityType: string;

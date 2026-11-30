@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageHeader, StatusBadge } from "@/components/app-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,7 +74,6 @@ function TasksPage() {
     completedMissions: 0
   });
 
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {
@@ -83,7 +83,7 @@ function TasksPage() {
     return (
       localStorage.getItem("adminToken") ||
       localStorage.getItem("token") ||
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI3ZDI2ZTc2OS05YzNmLTQwMmYtYWE1Yy1jNWZkYTk4MzQ5NDkiLCJyb2xlIjoiQURNSU4iLCJpYXQiOjE3ODM1ODkyMTksImV4cCI6MTc4NDE5NDAxOX0.W3Avbz1WnoQ_8UPI2OnwnXLJ5Fn8q1RFiXQ4NhupEkw"
+      ""
     );
   };
 
