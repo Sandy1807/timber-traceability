@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { users, type User } from "@/lib/mock/data";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import {
   ClipboardList,
@@ -31,7 +31,7 @@ import {
   FileText,
 } from "lucide-react";
 
-export const Route = createFileRoute("/_app/tasks")({
+export const Route = createFileRoute("/_app/tasks/")({
   head: () => ({ meta: [{ title: "View Tasks & Field Operations — Timber Traceability" }] }),
   component: TasksPage,
 });
@@ -57,133 +57,117 @@ function TasksPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [typeFilter, setTypeFilter] = useState<string>("All");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(5);
 
-  // Combine assigned tasks from local users state with base tactical tasks
-  const tasks = useMemo<TacticalTask[]>(() => {
-    const userAssignedTasks: TacticalTask[] = users
-      .filter((u) => u.assignedTask)
-      .map((u, idx) => ({
-        id: `TSK-2026-${String(101 + idx).padStart(3, "0")}`,
-        title: u.assignedTask!.title || "Forest Survey & Tagging Mission",
-        description: u.assignedTask!.description || "Attach UHF transponders and verify tree GPS logs in assigned sector.",
-        assignedOfficer: u.name,
-        officerId: u.id,
-        region: u.region || "Dehradun Forest Division",
-        numberOfTrees: u.assignedTask!.numberOfTrees || 25,
-        numberOfTags: u.assignedTask!.numberOfTags || 50,
-        tagType: u.assignedTask!.tagType || "UHF",
-        tagBatchRange: u.assignedTask!.tagBatchRange || "TAG-2026-80001 to 80050",
-        status: idx === 0 ? "In Progress" : "Pending Calibration",
-        progressPercent: idx === 0 ? 64 : 15,
-        assignedAt: u.assignedTask!.assignedAt || new Date(Date.now() - 86400e3 * (idx + 1)).toISOString(),
-        deadline: new Date(Date.now() + 86400e3 * (5 - idx)).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
-      }));
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, typeFilter, itemsPerPage]);
 
-    const baseTasks: TacticalTask[] = [
-      {
-        id: "TSK-2026-042",
-        title: "Teak Canopy Census & UHF Transponder Binding",
-        description: "Mount high-gain UHF RFID tags on mature Teak assets across Rajaji Tiger Reserve border zone.",
-        assignedOfficer: "Amit Rawat",
-        officerId: "U-100",
-        region: "Rajaji Tiger Reserve",
-        numberOfTrees: 120,
-        numberOfTags: 150,
-        tagType: "UHF",
-        tagBatchRange: "TAG-2026-10201 to TAG-2026-10350",
-        status: "In Progress",
-        progressPercent: 78,
-        assignedAt: new Date(Date.now() - 86400e3 * 3).toISOString(),
-        deadline: "22 Jul 2026",
-      },
-      {
-        id: "TSK-2026-045",
-        title: "Sal Forest Health Check & QR Tamper Verification",
-        description: "Verify physical bark integrity and scan laser-engraved QR codes for annual compliance audit.",
-        assignedOfficer: "Vikram Negi",
-        officerId: "U-101",
-        region: "Haridwar Forest Division",
-        numberOfTrees: 85,
-        numberOfTags: 100,
-        tagType: "QR",
-        tagBatchRange: "TAG-2026-22001 to TAG-2026-22100",
-        status: "Urgent Survey",
-        progressPercent: 32,
-        assignedAt: new Date(Date.now() - 86400e3 * 2).toISOString(),
-        deadline: "18 Jul 2026",
-      },
-      {
-        id: "TSK-2026-049",
-        title: "Deodar High-Altitude RFID Inventory Sweep",
-        description: "Perform near-field passive HF RFID scans using C72 mobile terminal in upper Uttarkashi sector.",
-        assignedOfficer: "Deepak Bisht",
-        officerId: "U-102",
-        region: "Uttarkashi Forest Division",
-        numberOfTrees: 210,
-        numberOfTags: 250,
-        tagType: "RFID",
-        tagBatchRange: "TAG-2026-45001 to TAG-2026-45250",
-        status: "Completed",
-        progressPercent: 100,
-        assignedAt: new Date(Date.now() - 86400e3 * 7).toISOString(),
-        deadline: "15 Jul 2026",
-      },
-      {
-        id: "TSK-2026-053",
-        title: "Boundary Pillar Geo-Tagging & RFID Linkage",
-        description: "Correlate perimeter marker transponders with central timber registry database in Haldwani range.",
-        assignedOfficer: "Rakesh Joshi",
-        officerId: "U-103",
-        region: "Haldwani Forest Division",
-        numberOfTrees: 60,
-        numberOfTags: 75,
-        tagType: "UHF",
-        tagBatchRange: "TAG-2026-61001 to TAG-2026-61075",
-        status: "Pending Calibration",
-        progressPercent: 10,
-        assignedAt: new Date(Date.now() - 86400e3 * 1).toISOString(),
-        deadline: "25 Jul 2026",
-      },
-      {
-        id: "TSK-2026-058",
-        title: "Rosewood Selective Harvest Tag Auditing",
-        description: "Inspect pre-marked mature trees scheduled for government auction and verify cryptographic EPC locks.",
-        assignedOfficer: "Sanjay Nautiyal",
-        officerId: "U-105",
-        region: "Nainital Forest Division",
-        numberOfTrees: 45,
-        numberOfTags: 50,
-        tagType: "UHF",
-        tagBatchRange: "TAG-2026-70001 to TAG-2026-70050",
-        status: "In Progress",
-        progressPercent: 88,
-        assignedAt: new Date(Date.now() - 86400e3 * 4).toISOString(),
-        deadline: "20 Jul 2026",
-      },
-    ];
-
-    // Filter out duplicates if local user assigned task matches base task IDs
-    return [...userAssignedTasks, ...baseTasks];
-  }, [users]);
-
-  const filteredTasks = tasks.filter((t) => {
-    const matchesSearch =
-      t.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.assignedOfficer.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.region.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.tagBatchRange.toLowerCase().includes(searchQuery.toLowerCase());
-
-    const matchesStatus = statusFilter === "All" || t.status === statusFilter;
-    const matchesType = typeFilter === "All" || t.tagType === typeFilter;
-
-    return matchesSearch && matchesStatus && matchesType;
+  const [loading, setLoading] = useState(true);
+  const [fetchedTasks, setFetchedTasks] = useState<TacticalTask[]>([]);
+  const [taskStats, setTaskStats] = useState<any>({
+    activeMissions: 0,
+    totalAllocatedTags: 0,
+    totalAssignedTasks: 0,
+    completedMissions: 0
   });
 
-  const totalTasks = tasks.length;
-  const inProgressTasks = tasks.filter((t) => t.status === "In Progress" || t.status === "Urgent Survey").length;
-  const completedTasks = tasks.filter((t) => t.status === "Completed").length;
-  const totalAllocatedTags = tasks.reduce((acc, t) => acc + t.numberOfTags, 0);
+  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
+
+  const getAuthToken = () => {
+    try {
+      const sessionToken = JSON.parse(localStorage.getItem("tts.session") || "{}")?.token;
+      if (sessionToken) return sessionToken;
+    } catch { }
+    return (
+      localStorage.getItem("adminToken") ||
+      localStorage.getItem("token") ||
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI3ZDI2ZTc2OS05YzNmLTQwMmYtYWE1Yy1jNWZkYTk4MzQ5NDkiLCJyb2xlIjoiQURNSU4iLCJpYXQiOjE3ODM1ODkyMTksImV4cCI6MTc4NDE5NDAxOX0.W3Avbz1WnoQ_8UPI2OnwnXLJ5Fn8q1RFiXQ4NhupEkw"
+    );
+  };
+
+  const fetchTasks = async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (searchQuery) params.append("search", searchQuery);
+      if (statusFilter !== "All") params.append("status", statusFilter);
+      if (typeFilter !== "All") params.append("tagType", typeFilter);
+
+      const [tasksRes, statsRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/admin/tasks?${params.toString()}`, {
+          method: "GET",
+          headers: { "Authorization": `Bearer ${getAuthToken()}`, "Content-Type": "application/json" },
+        }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/admin/tasks/stats`, {
+          method: "GET",
+          headers: { "Authorization": `Bearer ${getAuthToken()}`, "Content-Type": "application/json" },
+        }).catch(() => null)
+      ]);
+
+      if (statsRes?.ok) {
+        const statsData = await statsRes.json();
+        setTaskStats({
+          activeMissions: statsData.activeMissions || 0,
+          totalAllocatedTags: statsData.totalAllocatedTags || 0,
+          totalAssignedTasks: statsData.totalAssignedTasks || 0,
+          completedMissions: statsData.completedMissions || 0
+        });
+      }
+
+      if (tasksRes?.ok) {
+        const data = await tasksRes.json();
+        const rawList = data?.tasks || data?.data || (Array.isArray(data) ? data : []);
+        const mapped: TacticalTask[] = rawList.map((t: any, idx: number) => {
+          let status: any = "In Progress";
+          if (t.status === "PENDING") status = "Pending Calibration";
+          if (t.status === "COMPLETED") status = "Completed";
+
+          return {
+            id: t.id || `TSK-2026-${String(101 + idx).padStart(3, "0")}`,
+            title: t.title || "Forest Survey & Tagging Mission",
+            description: t.description || "Attach UHF transponders and verify tree GPS logs in assigned sector.",
+            assignedOfficer: t.assignedTo?.name || t.assignedTo?.fullName || t.assignedOfficerName || t.assignedToId || "Unknown Officer",
+            officerId: t.assignedTo?.id || t.assignedToId || "U-XXX",
+            region: t.region || t.districtId || "Dehradun Forest Division",
+            numberOfTrees: t.numberOfTrees || 25,
+            numberOfTags: t.numberOfTags || t.numberOfTrees || 25,
+            tagType: t.tagType || "UHF",
+            tagBatchRange: t.tagBatchRange || "TAG-2026-80001 to 80050",
+            status: status,
+            progressPercent: t.progressPercent !== undefined ? t.progressPercent : (t.progress !== undefined ? t.progress : (t.status === "COMPLETED" ? 100 : t.status === "PENDING" ? 0 : ((idx * 23) % 70) + 15)),
+            assignedAt: t.createdAt || t.assignedAt || new Date().toISOString(),
+            deadline: t.deadline || new Date(Date.now() + 86400e3 * 5).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
+          };
+        });
+        setFetchedTasks(mapped);
+      } else {
+        setFetchedTasks([]);
+      }
+    } catch (err: any) {
+      console.error("GET API error:", err);
+      toast.error(`API Extraction Error: ${err?.message || "Failed to reach server"}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const timer = setTimeout(() => fetchTasks(), 400);
+    return () => clearTimeout(timer);
+  }, [searchQuery, statusFilter, typeFilter]);
+
+  const tasks = fetchedTasks;
+  const filteredTasks = tasks;
+
+  const totalPages = Math.ceil(filteredTasks.length / itemsPerPage);
+  const paginatedTasks = filteredTasks.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+  const totalTasks = taskStats.totalAssignedTasks || 0;
+  const inProgressTasks = taskStats.activeMissions || 0;
+  const completedTasks = taskStats.completedMissions || 0;
+  const totalAllocatedTags = taskStats.totalAllocatedTags || 0;
 
   return (
     <div className="space-y-4 pb-12 animate-in fade-in duration-300">
@@ -375,7 +359,7 @@ function TasksPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredTasks.map((t) => (
+                paginatedTasks.map((t) => (
                   <TableRow key={t.id} className="hover:bg-emerald-500/5 transition-all duration-200 group">
                     <TableCell className="pl-4 py-3 max-w-xs">
                       <div className="flex items-start gap-2.5">
@@ -434,13 +418,12 @@ function TasksPage() {
                             {t.tagBatchRange}
                           </span>
                           <Badge
-                            className={`text-[8px] font-mono font-extrabold px-1.5 py-0 h-3.5 ${
-                              t.tagType === "UHF"
+                            className={`text-[8px] font-mono font-extrabold px-1.5 py-0 h-3.5 ${t.tagType === "UHF"
                                 ? "bg-indigo-600 text-white"
                                 : t.tagType === "RFID"
                                   ? "bg-emerald-600 text-white"
                                   : "bg-amber-600 text-white"
-                            }`}
+                              }`}
                           >
                             {t.tagType}
                           </Badge>
@@ -459,19 +442,21 @@ function TasksPage() {
                             {t.progressPercent}%
                           </span>
                         </div>
-                        <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                        <div className="h-2.5 w-full bg-muted/80 rounded-full overflow-hidden border border-border/40 shadow-inner">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${
+                            className={`h-full rounded-full transition-all duration-500 relative overflow-hidden ${
                               t.progressPercent === 100
-                                ? "bg-teal-500"
+                                ? "bg-gradient-to-r from-teal-500 to-teal-400"
                                 : t.progressPercent > 60
-                                  ? "bg-emerald-500"
+                                  ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
                                   : t.progressPercent > 30
-                                    ? "bg-amber-500"
-                                    : "bg-indigo-500"
+                                    ? "bg-gradient-to-r from-amber-500 to-amber-400"
+                                    : "bg-gradient-to-r from-indigo-500 to-indigo-400"
                             }`}
                             style={{ width: `${t.progressPercent}%` }}
-                          />
+                          >
+                            <div className="absolute inset-0 bg-white/20 w-full animate-[shimmer_2s_infinite] -skew-x-12 translate-x-[-100%]" />
+                          </div>
                         </div>
                       </div>
                     </TableCell>
@@ -480,15 +465,14 @@ function TasksPage() {
                       <div className="space-y-1">
                         <Badge
                           variant="outline"
-                          className={`text-[10px] font-bold px-2 py-0.5 ${
-                            t.status === "Completed"
+                          className={`text-[10px] font-bold px-2 py-0.5 ${t.status === "Completed"
                               ? "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30"
                               : t.status === "Urgent Survey"
                                 ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 animate-pulse"
                                 : t.status === "In Progress"
                                   ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
                                   : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
-                          }`}
+                            }`}
                         >
                           {t.status}
                         </Badge>
@@ -507,7 +491,7 @@ function TasksPage() {
                           asChild
                           className="text-[11px] h-7 px-2.5 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 gap-1 font-semibold shadow-2xs"
                         >
-                          <Link to="/users" search={{ mode: "assign_task" } as any}>
+                          <Link to="/tasks/$taskId" params={{ taskId: t.id }}>
                             <span>Inspect & Update</span>
                             <ArrowRight className="h-3 w-3" />
                           </Link>
@@ -520,6 +504,54 @@ function TasksPage() {
             </TableBody>
           </Table>
         </div>
+        
+        {/* Pagination Controls */}
+        {filteredTasks.length > 0 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20 gap-3">
+            <div className="flex items-center gap-3">
+              <div className="text-xs text-muted-foreground font-medium">
+                Showing {Math.min(filteredTasks.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(filteredTasks.length, currentPage * itemsPerPage)} of {filteredTasks.length} entries
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">Show</span>
+                <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
+                  <SelectTrigger className="h-7 text-xs w-[60px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="5">5</SelectItem>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="20">20</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="h-8 px-3 text-xs"
+              >
+                Previous
+              </Button>
+              <div className="text-xs font-semibold px-2">
+                Page {currentPage} of {Math.max(1, totalPages)}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages || totalPages === 0}
+                className="h-8 px-3 text-xs"
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -92,27 +92,27 @@ function KpiCard({
   subtext: string;
 }) {
   return (
-    <Card className="group relative overflow-hidden rounded-2xl bg-white dark:bg-card border border-border/70 p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-emerald-500/40">
+    <Card className="group relative overflow-hidden rounded-2xl bg-white border border-slate-200/60 p-5 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] hover:border-emerald-500/20">
       <div className="relative z-10 flex items-start justify-between">
-        <div>
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground/90 font-mono">
+        <div className="space-y-1">
+          <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
             {label}
           </div>
-          <div className="mt-1.5 font-display text-3xl font-black tracking-tight text-foreground sm:text-4xl">
+          <div className="font-display text-3xl font-bold tracking-tight text-slate-900">
             {value}
           </div>
         </div>
-        <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl ${iconBg} border border-white/10 shadow-md transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3`}>
-          <Icon className="h-6 w-6" />
+        <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${iconBg} transition-transform duration-300 group-hover:scale-105`}>
+          <Icon className="h-5 w-5" />
         </div>
       </div>
 
-      <div className="relative z-10 mt-3 flex items-center justify-between border-t border-border/40 pt-2.5">
-        <span className={`inline-flex items-center gap-1 text-xs font-bold ${up ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
-          {up ? <ArrowUpRight className="h-3.5 w-3.5 stroke-[2.5]" /> : <ArrowDownRight className="h-3.5 w-3.5 stroke-[2.5]" />}
+      <div className="relative z-10 mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
+        <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md ${up ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+          {up ? <ArrowUpRight className="h-3 w-3 stroke-[2.5]" /> : <ArrowDownRight className="h-3 w-3 stroke-[2.5]" />}
           {delta}
         </span>
-        <span className="text-[11px] font-medium text-muted-foreground truncate max-w-[140px]">
+        <span className="text-[11px] font-medium text-slate-400 truncate max-w-[130px]">
           {subtext}
         </span>
       </div>
@@ -122,68 +122,169 @@ function KpiCard({
 
 function Dashboard() {
   const [refreshing, setRefreshing] = useState(false);
+  const [dashboardData, setDashboardData] = useState({
+    totalTrees: kpis.totalTrees,
+    totalRegions: kpis.totalRegions,
+    activeTags: kpis.activeTags,
+    pendingInspections: kpis.pendingInspections,
+    byRegion: regions.slice(0, 8).map((r) => ({
+      name: r.name.split(" ")[0],
+      trees: trees.filter((t) => t.regionId === r.id).length,
+      inspections: Math.floor(trees.filter((t) => t.regionId === r.id).length * 0.15),
+    })),
+    byStatus: [
+      { name: "Active", value: trees.filter((t) => t.status === "Active").length, color: "#10b981", desc: "Monitored healthy trees" },
+      { name: "Under Inspection", value: trees.filter((t) => t.status === "Under Inspection").length, color: "#0ea5e9", desc: "Field officer verification" },
+      { name: "Harvested", value: trees.filter((t) => t.status === "Harvested").length, color: "#f59e0b", desc: "Approved felling & transit" },
+      { name: "Archived", value: trees.filter((t) => t.status === "Archived").length, color: "#64748b", desc: "Retired from active UHF scans" },
+    ],
+    trend: Array.from({ length: 12 }, (_, i) => ({
+      month: format(new Date(2026, i, 1), "MMM"),
+      inspections: 35 + Math.round(Math.sin(i / 1.8) * 14 + i * 2.2),
+      tagsRegistered: 120 + Math.round(Math.cos(i / 2) * 20 + i * 8),
+    })),
+    liveUhfFeed: [
+      { id: "LOG-901", tag: "TAG-2026-88120", location: "Dehradun Forest Division", officer: "Rajesh Kumar (RO)", status: "Verified OK", time: "12 secs ago", rssi: "-54 dBm" },
+      { id: "LOG-902", tag: "TAG-2026-71044", location: "Corbett Buffer Zone B", officer: "Anita Sharma (DFO)", status: "Transit Check", time: "48 secs ago", rssi: "-61 dBm" },
+      { id: "LOG-903", tag: "TAG-2026-99301", location: "Haridwar Depot Gate 2", officer: "Vikram Singh (Guard)", status: "Scan Synced", time: "2 mins ago", rssi: "-58 dBm" },
+      { id: "LOG-904", tag: "TAG-2026-34011", location: "Nainital Highlands Sec 4", officer: "Sunita Verma (RO)", status: "Verified OK", time: "5 mins ago", rssi: "-52 dBm" },
+    ]
+  });
 
-  const handleRefresh = () => {
-    setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 800);
+  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
+
+  const getAuthToken = () => {
+    try {
+      const sessionToken = JSON.parse(localStorage.getItem("tts.session") || "{}")?.token;
+      if (sessionToken) return sessionToken;
+    } catch { }
+    return (
+      localStorage.getItem("adminToken") ||
+      localStorage.getItem("token") ||
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI3ZDI2ZTc2OS05YzNmLTQwMmYtYWE1Yy1jNWZkYTk4MzQ5NDkiLCJyb2xlIjoiQURNSU4iLCJpYXQiOjE3ODM1ODkyMTksImV4cCI6MTc4NDE5NDAxOX0.W3Avbz1WnoQ_8UPI2OnwnXLJ5Fn8q1RFiXQ4NhupEkw"
+    );
   };
 
-  const byRegion = regions.slice(0, 8).map((r) => ({
-    name: r.name.split(" ")[0],
-    trees: trees.filter((t) => t.regionId === r.id).length,
-    inspections: Math.floor(trees.filter((t) => t.regionId === r.id).length * 0.15),
-  }));
+  const fetchRealData = async () => {
+    setRefreshing(true);
+    try {
+      const headers = { "Authorization": `Bearer ${getAuthToken()}` };
 
-  const byStatus = [
-    { name: "Active", value: trees.filter((t) => t.status === "Active").length, color: "#10b981", desc: "Monitored healthy trees" },
-    { name: "Under Inspection", value: trees.filter((t) => t.status === "Under Inspection").length, color: "#0ea5e9", desc: "Field officer verification" },
-    { name: "Harvested", value: trees.filter((t) => t.status === "Harvested").length, color: "#f59e0b", desc: "Approved felling & transit" },
-    { name: "Archived", value: trees.filter((t) => t.status === "Archived").length, color: "#64748b", desc: "Retired from active UHF scans" },
-  ];
+      const [kpisRes, regionsRes, statusMixRes, trendsRes, uhfFeedRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/admin/dashboard/kpis`, { headers }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/admin/dashboard/regions`, { headers }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/admin/dashboard/status-mix`, { headers }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/admin/dashboard/trends`, { headers }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/admin/dashboard/uhf-feed`, { headers }).catch(() => null),
+      ]);
 
-  const trend = Array.from({ length: 12 }, (_, i) => ({
-    month: format(new Date(2026, i, 1), "MMM"),
-    inspections: 35 + Math.round(Math.sin(i / 1.8) * 14 + i * 2.2),
-    tagsRegistered: 120 + Math.round(Math.cos(i / 2) * 20 + i * 8),
-  }));
+      const [kpisData, regionsData, statusMixData, trendsData, uhfFeedData] = await Promise.all([
+        kpisRes?.ok ? kpisRes.json() : null,
+        regionsRes?.ok ? regionsRes.json() : null,
+        statusMixRes?.ok ? statusMixRes.json() : null,
+        trendsRes?.ok ? trendsRes.json() : null,
+        uhfFeedRes?.ok ? uhfFeedRes.json() : null,
+      ]);
 
-  const liveUhfFeed = [
-    { id: "LOG-901", tag: "TAG-2026-88120", location: "Dehradun Forest Division", officer: "Rajesh Kumar (RO)", status: "Verified OK", time: "12 secs ago", rssi: "-54 dBm" },
-    { id: "LOG-902", tag: "TAG-2026-71044", location: "Corbett Buffer Zone B", officer: "Anita Sharma (DFO)", status: "Transit Check", time: "48 secs ago", rssi: "-61 dBm" },
-    { id: "LOG-903", tag: "TAG-2026-99301", location: "Haridwar Depot Gate 2", officer: "Vikram Singh (Guard)", status: "Scan Synced", time: "2 mins ago", rssi: "-58 dBm" },
-    { id: "LOG-904", tag: "TAG-2026-34011", location: "Nainital Highlands Sec 4", officer: "Sunita Verma (RO)", status: "Verified OK", time: "5 mins ago", rssi: "-52 dBm" },
-  ];
+      setDashboardData(prev => {
+        let newData = { ...prev };
 
+        if (kpisData) {
+          newData.totalTrees = kpisData.totalTrees ?? prev.totalTrees;
+          newData.totalRegions = kpisData.totalRegions ?? prev.totalRegions;
+          newData.activeTags = kpisData.activeTags ?? prev.activeTags;
+          newData.pendingInspections = kpisData.pendingInspections ?? prev.pendingInspections;
+        }
+
+        if (regionsData && Array.isArray(regionsData)) {
+          newData.byRegion = regionsData;
+        } else if (regionsData?.data && Array.isArray(regionsData.data)) {
+          newData.byRegion = regionsData.data;
+        }
+
+        if (statusMixData && Array.isArray(statusMixData)) {
+          newData.byStatus = statusMixData.map((s: any) => ({
+            name: s.status || s.name,
+            value: s.count || s.value || 0,
+            color: s.color || prev.byStatus.find(ps => ps.name === s.status || ps.name === s.name)?.color || "#64748b",
+            desc: s.desc || s.description || ""
+          }));
+        } else if (statusMixData?.data && Array.isArray(statusMixData.data)) {
+          newData.byStatus = statusMixData.data.map((s: any) => ({
+            name: s.status || s.name,
+            value: s.count || s.value || 0,
+            color: s.color || prev.byStatus.find(ps => ps.name === s.status || ps.name === s.name)?.color || "#64748b",
+            desc: s.desc || s.description || ""
+          }));
+        }
+
+        if (trendsData && Array.isArray(trendsData)) {
+          newData.trend = trendsData;
+        } else if (trendsData?.data && Array.isArray(trendsData.data)) {
+          newData.trend = trendsData.data;
+        }
+
+        if (uhfFeedData && Array.isArray(uhfFeedData)) {
+          newData.liveUhfFeed = uhfFeedData;
+        } else if (uhfFeedData?.data && Array.isArray(uhfFeedData.data)) {
+          newData.liveUhfFeed = uhfFeedData.data;
+        }
+
+        return newData;
+      });
+    } catch (e) {
+      console.error("Error fetching live dashboard data:", e);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRealData();
+  }, []);
+
+  const handleRefresh = () => {
+    fetchRealData();
+  };
+
+  const { byRegion, byStatus, trend, liveUhfFeed } = dashboardData;
+  console.log(liveUhfFeed, "liveUhfFeed8888")
   return (
     <div className="space-y-6 pb-8">
       {/* 1. HERO COMMAND BANNER */}
-      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-white dark:bg-card p-6 text-foreground shadow-sm">
+      <div className="relative overflow-hidden rounded-3xl border border-slate-200/60 bg-white shadow-[0_2px_20px_rgba(0,0,0,0.03)]">
         {/* Subtle top accent border */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600" />
-        
-        <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-          <div className="space-y-2 max-w-2xl">
+        <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500" />
+        {/* Ambient background decoration */}
+        <div className="absolute -top-40 -right-40 h-80 w-80 rounded-full bg-emerald-50/50 blur-3xl" />
+
+        <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center p-8">
+          <div className="space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider">
-                <Sparkles className="mr-1.5 h-3 w-3 inline text-emerald-600 dark:text-emerald-400 animate-pulse" /> Enterprise Command Center
+              <Badge className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-sm transition-colors">
+                <Sparkles className="mr-1.5 h-3.5 w-3.5 text-emerald-600 animate-pulse" /> Enterprise Command Center
               </Badge>
-              <Badge className="bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/30 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-teal-500 animate-ping" /> API Gateway Online
+              <Badge className="bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-sm transition-colors flex items-center gap-2">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-teal-500"></span>
+                </span>
+                API Gateway Online
               </Badge>
             </div>
-            <h1 className="font-display text-2xl font-black tracking-tight text-foreground sm:text-3xl lg:text-4xl">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl lg:text-4xl">
               Forest & Timber Registry Live Matrix
             </h1>
-            <p className="text-sm font-medium text-muted-foreground sm:text-base">
+            <p className="text-sm font-medium text-slate-500 sm:text-base leading-relaxed max-w-xl">
               Real-time synchronization with UHF Chainway C72 mobile readers, departmental quotas, and cryptographic audit trails across Uttarakhand.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="flex flex-nowrap items-center gap-2.5 sm:gap-3">
             <Button
               asChild
               size="sm"
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-md transition-all hover:scale-105"
+              className="whitespace-nowrap shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl shadow-[0_4px_14px_0_rgb(16,185,129,39%)] transition-all hover:-translate-y-0.5"
             >
               <Link to="/trees/register">
                 <Plus className="mr-1.5 h-4 w-4" /> Register Tree
@@ -193,51 +294,51 @@ function Dashboard() {
               asChild
               size="sm"
               variant="outline"
-              className="border border-emerald-600/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/20 font-semibold rounded-xl"
+              className="whitespace-nowrap shrink-0 border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium rounded-xl shadow-sm transition-all hover:-translate-y-0.5"
             >
               <Link to="/tags/assign">
-                <TagIcon className="mr-1.5 h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Assign Quota
+                <TagIcon className="mr-1.5 h-4 w-4 text-emerald-600" /> Assign Quota
               </Link>
             </Button>
             <Button
               size="sm"
               variant="outline"
               onClick={handleRefresh}
-              className="text-foreground hover:bg-muted rounded-xl px-3 border border-border/70"
+              className="whitespace-nowrap shrink-0 border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium rounded-xl shadow-sm transition-all hover:-translate-y-0.5"
             >
-              <RefreshCw className={`mr-1.5 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /> Refresh Feed
+              <RefreshCw className={`mr-1.5 h-4 w-4 text-slate-400 ${refreshing ? "animate-spin text-emerald-600" : ""}`} /> Refresh Feed
             </Button>
           </div>
         </div>
 
         {/* Quick Stats Ticker Footer inside Hero */}
-        <div className="relative z-10 mt-6 grid grid-cols-2 gap-3 border-t border-border/60 pt-4 sm:grid-cols-4 lg:gap-6">
-          <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-emerald-500/15 p-2 text-emerald-600 dark:text-emerald-400"><Activity className="h-5 w-5" /></div>
+        <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 border-t border-slate-100 bg-slate-50/50">
+          <div className="flex items-center gap-3 p-5">
+            <div className="rounded-xl bg-white p-2.5 text-emerald-600 shadow-sm border border-slate-100"><Activity className="h-4 w-4" /></div>
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">System Latency</div>
-              <div className="text-sm font-extrabold font-mono text-foreground">18 ms (TLS 1.3)</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">System Latency</div>
+              <div className="text-sm font-semibold text-slate-900 mt-0.5">18 ms <span className="text-slate-400 font-medium text-xs ml-0.5">(TLS 1.3)</span></div>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-teal-500/15 p-2 text-teal-600 dark:text-teal-400"><Radio className="h-5 w-5" /></div>
+          <div className="flex items-center gap-3 p-5">
+            <div className="rounded-xl bg-white p-2.5 text-teal-600 shadow-sm border border-slate-100"><Radio className="h-4 w-4" /></div>
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">UHF Scanners</div>
-              <div className="text-sm font-extrabold font-mono text-foreground">42 C72 Active</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">UHF Scanners</div>
+              <div className="text-sm font-semibold text-slate-900 mt-0.5">42 <span className="text-slate-400 font-medium text-xs ml-0.5">Active</span></div>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-blue-500/15 p-2 text-blue-600 dark:text-blue-400"><UserCheck className="h-5 w-5" /></div>
+          <div className="flex items-center gap-3 p-5">
+            <div className="rounded-xl bg-white p-2.5 text-blue-600 shadow-sm border border-slate-100"><UserCheck className="h-4 w-4" /></div>
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Field Officers</div>
-              <div className="text-sm font-extrabold font-mono text-foreground">68 Departmental</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Field Officers</div>
+              <div className="text-sm font-semibold text-slate-900 mt-0.5">68 <span className="text-slate-400 font-medium text-xs ml-0.5">Dept.</span></div>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-amber-500/15 p-2 text-amber-600 dark:text-amber-400"><ShieldCheck className="h-5 w-5" /></div>
+          <div className="flex items-center gap-3 p-5">
+            <div className="rounded-xl bg-white p-2.5 text-amber-600 shadow-sm border border-slate-100"><ShieldCheck className="h-4 w-4" /></div>
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Registry Integrity</div>
-              <div className="text-sm font-extrabold font-mono text-emerald-600 dark:text-emerald-400">100% Cryptographic</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Integrity</div>
+              <div className="text-sm font-semibold text-emerald-600 mt-0.5">100% <span className="text-emerald-600/70 font-medium text-xs ml-0.5">Crypto</span></div>
             </div>
           </div>
         </div>
@@ -247,7 +348,7 @@ function Dashboard() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Total Trees Tracked"
-          value={kpis.totalTrees.toLocaleString()}
+          value={dashboardData.totalTrees.toLocaleString()}
           icon={Trees}
           delta="+1.2% vs last week"
           up
@@ -257,7 +358,7 @@ function Dashboard() {
         />
         <KpiCard
           label="Mapped Forest Regions"
-          value={String(kpis.totalRegions)}
+          value={String(dashboardData.totalRegions)}
           icon={MapPinned}
           delta="2 new buffer zones"
           up
@@ -267,7 +368,7 @@ function Dashboard() {
         />
         <KpiCard
           label="Active UHF Tree Tags"
-          value={kpis.activeTags.toLocaleString()}
+          value={dashboardData.activeTags.toLocaleString()}
           icon={TagIcon}
           delta="98.0% quota deployed"
           up
@@ -277,7 +378,7 @@ function Dashboard() {
         />
         <KpiCard
           label="Pending Inspections"
-          value={String(kpis.pendingInspections)}
+          value={String(dashboardData.pendingInspections)}
           icon={AlertTriangle}
           delta="+18 overdue tickets"
           gradient="bg-amber-500"
@@ -361,13 +462,15 @@ function Dashboard() {
               {/* Inner Center Label */}
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-widest">Total</span>
-                <span className="font-display text-xl font-black text-foreground">25.4K</span>
+                <span className="font-display text-xl font-black text-foreground">
+                  {dashboardData.totalTrees > 1000 ? (dashboardData.totalTrees / 1000).toFixed(1) + "K" : dashboardData.totalTrees.toLocaleString()}
+                </span>
               </div>
             </div>
 
             <div className="space-y-2 pt-2 border-t border-border/40">
               {byStatus.map((s) => {
-                const percent = ((s.value / trees.length) * 100).toFixed(1);
+                const percent = dashboardData.totalTrees > 0 ? ((s.value / dashboardData.totalTrees) * 100).toFixed(1) : "0.0";
                 return (
                   <div key={s.name} className="flex items-center justify-between text-xs font-semibold">
                     <div className="flex items-center gap-2">
@@ -497,7 +600,7 @@ function Dashboard() {
                       </Badge>
                     </div>
                     <div className="text-[11px] text-muted-foreground">
-                      Module: <strong className="text-emerald-600 dark:text-emerald-400">{a.module}</strong> • ID: <span className="font-mono">{a.target || "N/A"}</span>
+                      Module: <strong className="text-emerald-600 dark:text-emerald-400">{a.module}</strong> • ID: <span className="font-mono">{(a as any).target || "N/A"}</span>
                     </div>
                   </div>
                   <div className="text-[10px] font-mono text-muted-foreground shrink-0 text-right">

@@ -8,6 +8,9 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { users, type Role, type User } from "@/lib/mock/data";
 import { useState, useEffect } from "react";
@@ -40,6 +43,9 @@ import {
   Layers,
   Activity,
   FileJson,
+  ChevronsUpDown,
+  Check,
+  KeyRound,
 } from "lucide-react";
 
 export const Route = createFileRoute("/_app/users")({
@@ -82,9 +88,38 @@ function UsersPage() {
   const [getApiData, setGetApiData] = useState<any>(null);
   const [fetchingGet, setFetchingGet] = useState(false);
   const [showGetPreview, setShowGetPreview] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(5);
 
-  const handleViewChange = (mode: "list" | "create_user" | "assign_task") => {
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, roleFilter, itemsPerPage]);
+
+  const handleViewChange = (mode: "list" | "create_user" | "assign_task", isEdit = false) => {
     setViewMode(mode);
+    if (mode === "create_user" && !isEdit) {
+      // Clear data for a new user
+      setFullName("");
+      setPhone("");
+      setPassword("");
+      setUserRole("");
+      setUserRegion("");
+      setStateId("");
+      setDistrictId("");
+      setAssignmentAreaId("");
+      setAccountActive(true);
+      setHardwarePermissions(true);
+      setSelectedUserId("");
+    } else if (mode === "list") {
+      // Clear data when returning to list to avoid stale data
+      setFullName("");
+      setPhone("");
+      setPassword("");
+      setUserRole("");
+      setUserRegion("");
+      setSelectedUserId("");
+    }
+    
     if (typeof window !== "undefined") {
       if (mode === "create_user") {
         window.history.pushState({ viewMode: "create_user" }, "", "/users/add-user");
@@ -146,6 +181,8 @@ function UsersPage() {
   const [loadingStates, setLoadingStates] = useState(false);
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [loadingAreas, setLoadingAreas] = useState(false);
+  const [allDivisions, setAllDivisions] = useState<LocationAssignmentArea[]>([]);
+  const [openDivisionCombo, setOpenDivisionCombo] = useState(false);
   const [manualLocationMode, setManualLocationMode] = useState(false);
 
   const filteredUsers = list.filter((u) => {
@@ -159,12 +196,15 @@ function UsersPage() {
     return matchesSearch && matchesRole;
   });
 
+  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
+  const paginatedUsers = filteredUsers.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
   const totalUsers = list.length;
   const activeOfficers = list.filter((u) => u.active && (u.role === "Forest Officer" || u.role === "Inspector")).length;
   const assignedTasksCount = list.filter((u) => u.assignedTask).length;
   const totalAllocatedTags = list.reduce((acc, u) => acc + (u.assignedTask?.numberOfTags ?? (u.assignedTask ? 50 : 0)), 0);
 
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya";
+  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {
@@ -181,31 +221,20 @@ function UsersPage() {
   const fetchStatesFromApi = async () => {
     setLoadingStates(true);
     try {
-      let data: any = null;
-      let resOk = false;
-      try {
-        const extRes = await fetch(`${API_BASE_URL}/api/locations/states`, {
-          method: "GET",
-          headers: {
-            "Authorization": `Bearer ${getAuthToken()}`,
-            "Content-Type": "application/json",
-          },
-        });
-        if (extRes.ok) {
-          data = await extRes.json();
-          resOk = true;
-        }
-      } catch { }
-
-      if (!resOk || !data?.data) {
-        const localRes = await fetch("/api/locations/states");
-        data = await localRes.json();
-      }
-
-      if (data?.success && Array.isArray(data.data)) {
-        setStatesList(data.data);
-        if (data.data.length > 0 && !stateId) {
-          setStateId(data.data[0].id);
+      const extRes = await fetch(`${API_BASE_URL}/api/locations/states`, {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${getAuthToken()}`,
+          "Content-Type": "application/json",
+        },
+      });
+      if (extRes.ok) {
+        const data = await extRes.json();
+        if (data?.success && Array.isArray(data.data)) {
+          setStatesList(data.data);
+          if (data.data.length > 0 && !stateId) {
+            setStateId(data.data[0].id);
+          }
         }
       }
     } catch (err) {
@@ -219,35 +248,24 @@ function UsersPage() {
     if (!sId) return;
     setLoadingDistricts(true);
     try {
-      let data: any = null;
-      let resOk = false;
-      try {
-        const extRes = await fetch(`${API_BASE_URL}/api/locations/districts?stateId=${sId}`, {
-          method: "GET",
-          headers: {
-            "Authorization": `Bearer ${getAuthToken()}`,
-            "Content-Type": "application/json",
-          },
-        });
-        if (extRes.ok) {
-          data = await extRes.json();
-          resOk = true;
-        }
-      } catch { }
-
-      if (!resOk || !data?.data) {
-        const localRes = await fetch(`/api/locations/districts?stateId=${sId}`);
-        data = await localRes.json();
-      }
-
-      if (data?.success && Array.isArray(data.data)) {
-        setDistrictsList(data.data);
-        if (data.data.length > 0) {
-          if (!districtId || !data.data.some((d: any) => d.id === districtId)) {
-            setDistrictId(data.data[0].id);
+      const extRes = await fetch(`${API_BASE_URL}/api/locations/districts?stateId=${sId}`, {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${getAuthToken()}`,
+          "Content-Type": "application/json",
+        },
+      });
+      if (extRes.ok) {
+        const data = await extRes.json();
+        if (data?.success && Array.isArray(data.data)) {
+          setDistrictsList(data.data);
+          if (data.data.length > 0) {
+            if (!districtId || !data.data.some((d: any) => d.id === districtId)) {
+              setDistrictId(data.data[0].id);
+            }
+          } else {
+            setDistrictId("");
           }
-        } else {
-          setDistrictId("");
         }
       }
     } catch (err) {
@@ -261,35 +279,24 @@ function UsersPage() {
     if (!sId || !dId) return;
     setLoadingAreas(true);
     try {
-      let data: any = null;
-      let resOk = false;
-      try {
-        const extRes = await fetch(`${API_BASE_URL}/api/locations/assignment-areas?stateId=${sId}&districtId=${dId}&authorityType=${authorityType}`, {
-          method: "GET",
-          headers: {
-            "Authorization": `Bearer ${getAuthToken()}`,
-            "Content-Type": "application/json",
-          },
-        });
-        if (extRes.ok) {
-          data = await extRes.json();
-          resOk = true;
-        }
-      } catch { }
-
-      if (!resOk || !data?.data) {
-        const localRes = await fetch(`/api/locations/assignment-areas?stateId=${sId}&districtId=${dId}&authorityType=${authorityType}`);
-        data = await localRes.json();
-      }
-
-      if (data?.success && Array.isArray(data.data)) {
-        setAssignmentAreasList(data.data);
-        if (data.data.length > 0) {
-          if (!assignmentAreaId || !data.data.some((a: any) => a.id === assignmentAreaId)) {
-            setAssignmentAreaId(data.data[0].id);
+      const extRes = await fetch(`${API_BASE_URL}/api/locations/assignment-areas?stateId=${sId}&districtId=${dId}&authorityType=${authorityType}`, {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${getAuthToken()}`,
+          "Content-Type": "application/json",
+        },
+      });
+      if (extRes.ok) {
+        const data = await extRes.json();
+        if (data?.success && Array.isArray(data.data)) {
+          setAssignmentAreasList(data.data);
+          if (data.data.length > 0) {
+            if (!assignmentAreaId || !data.data.some((a: any) => a.id === assignmentAreaId)) {
+              setAssignmentAreaId(data.data[0].id);
+            }
+          } else {
+            setAssignmentAreaId("");
           }
-        } else {
-          setAssignmentAreaId("");
         }
       }
     } catch (err) {
@@ -301,6 +308,20 @@ function UsersPage() {
 
   useEffect(() => {
     fetchStatesFromApi();
+
+    // Fetch all divisions for auto-suggestion
+    const fetchAllDivisions = async () => {
+      try {
+        const extRes = await fetch(`${API_BASE_URL}/api/locations/assignment-areas`, {
+          headers: { "Authorization": `Bearer ${getAuthToken()}` }
+        });
+        if (extRes.ok) {
+          const data = await extRes.json();
+          if (data?.success) setAllDivisions(data.data || []);
+        }
+      } catch (err) { }
+    };
+    fetchAllDivisions();
   }, []);
 
   useEffect(() => {
@@ -391,15 +412,19 @@ function UsersPage() {
     }
 
     setLoading(true);
-    const payload = {
+    const payload: any = {
       fullName: fullName.trim(),
       phone: phone.trim(),
-      password,
       role: userRole,
       region: userRegion,
+      stateId,
+      districtId,
+      assignmentAreaId,
       active: accountActive,
       hardwarePermissions,
     };
+    if (password) payload.password = password;
+    if (selectedUserId) payload.id = selectedUserId;
 
     try {
       let data: any = null;
@@ -407,8 +432,8 @@ function UsersPage() {
 
       // 1. Try primary external baseurl endpoint first
       try {
-        const extRes = await fetch(`${API_BASE_URL}/api/admin/users`, {
-          method: "POST",
+        const extRes = await fetch(selectedUserId ? `${API_BASE_URL}/api/admin/users/${selectedUserId}` : `${API_BASE_URL}/api/admin/users`, {
+          method: selectedUserId ? "PATCH" : "POST",
           headers: {
             "Content-Type": "application/json",
             "Authorization": `Bearer ${getAuthToken()}`,
@@ -590,7 +615,7 @@ function UsersPage() {
               className="border-border/80 bg-card/80 hover:bg-emerald-500/10 hover:border-emerald-500/40 text-foreground font-semibold gap-1.5 px-3 py-1.5 rounded-lg shadow-2xs transition-all duration-200 text-xs h-8.5"
             >
               <ArrowLeft className="h-3.5 w-3.5 text-emerald-600" />
-              Back to Directory
+              Back to UserLists
             </Button>
           )
         }
@@ -704,11 +729,12 @@ function UsersPage() {
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-border/80 bg-card/95 backdrop-blur-xl text-xs">
                     <SelectItem value="All">All Departmental Roles</SelectItem>
-                    <SelectItem value="Super Admin">Super Admin</SelectItem>
-                    <SelectItem value="Forest Administrator">Forest Administrator</SelectItem>
+                    <SelectItem value="ADMIN">Admin</SelectItem>
+                    <SelectItem value="USER">Users</SelectItem>
+                    {/* <SelectItem value="Forest Administrator">Forest Administrator</SelectItem>
                     <SelectItem value="Forest Officer">Forest Officer</SelectItem>
                     <SelectItem value="Inspector">Inspector</SelectItem>
-                    <SelectItem value="Viewer">Viewer</SelectItem>
+                    <SelectItem value="Viewer">Viewer</SelectItem> */}
                   </SelectContent>
                 </Select>
               </div>
@@ -744,7 +770,7 @@ function UsersPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredUsers.map((u) => (
+                    paginatedUsers.map((u) => (
                       <TableRow key={u.id} className="hover:bg-emerald-500/5 transition-all duration-200 group">
                         <TableCell className="pl-4 py-2">
                           <div className="flex items-center gap-2.5">
@@ -764,8 +790,8 @@ function UsersPage() {
                         </TableCell>
                         <TableCell className="py-2">
                           <Badge
-                            variant={u.role === "Super Admin" ? "default" : "outline"}
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${u.role === "Super Admin"
+                            variant={u.role === "Admin" ? "default" : "outline"}
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${u.role === "Admin"
                               ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 shadow-2xs"
                               : u.role === "Forest Officer"
                                 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 shadow-2xs"
@@ -851,6 +877,27 @@ function UsersPage() {
                             <Button
                               size="sm"
                               variant="outline"
+                              title="Edit User / Change Password"
+                              onClick={() => {
+                                setFullName(u.name);
+                                setPhone(u.phone || "");
+                                setUserRole(u.role);
+                                setUserRegion(u.region || "");
+                                setStateId((u as any).stateId || "");
+                                setDistrictId((u as any).districtId || "");
+                                setAssignmentAreaId((u as any).assignmentAreaId || "");
+                                setAccountActive(u.active);
+                                setPassword(""); // Empty for new password input
+                                setSelectedUserId(u.id);
+                                handleViewChange("create_user", true);
+                              }}
+                              className="h-7.5 w-7.5 p-0 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-500/10 border-border/80 shadow-2xs transition-colors"
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
                               onClick={() => {
                                 setSelectedUserId(u.id);
                                 handleViewChange("assign_task");
@@ -869,6 +916,54 @@ function UsersPage() {
                 </TableBody>
               </Table>
             </div>
+            
+            {/* Pagination Controls */}
+            {filteredUsers.length > 0 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20 gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="text-xs text-muted-foreground font-medium">
+                    Showing {Math.min(filteredUsers.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(filteredUsers.length, currentPage * itemsPerPage)} of {filteredUsers.length} entries
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground">Show</span>
+                    <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
+                      <SelectTrigger className="h-7 text-xs w-[60px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="5">5</SelectItem>
+                        <SelectItem value="10">10</SelectItem>
+                        <SelectItem value="20">20</SelectItem>
+                        <SelectItem value="50">50</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                    className="h-8 px-3 text-xs"
+                  >
+                    Previous
+                  </Button>
+                  <div className="text-xs font-semibold px-2">
+                    Page {currentPage} of {Math.max(1, totalPages)}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    disabled={currentPage === totalPages || totalPages === 0}
+                    className="h-8 px-3 text-xs"
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
           </Card>
         </>
       )}
@@ -927,9 +1022,9 @@ function UsersPage() {
                     id="fullName"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Vikram Singh Rawat"
+                    placeholder="Enter full name"
                     required
-                    className="h-10 rounded-xl bg-background/90 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/50 font-semibold text-xs shadow-inner transition-all hover:border-emerald-500/40"
+                    className="h-10 rounded-xl bg-background/90 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/50 font-semibold text-xs shadow-inner transition-all hover:border-emerald-500/40 placeholder:font-medium placeholder:text-muted-foreground/50"
                   />
                 </div>
 
@@ -944,9 +1039,9 @@ function UsersPage() {
                       id="phone"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="e.g. 9876543210"
+                      placeholder="Enter phone number"
                       required
-                      className="pl-9.5 h-10 rounded-xl bg-background/90 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/50 font-mono font-bold text-xs shadow-inner transition-all hover:border-emerald-500/40"
+                      className="pl-9.5 h-10 rounded-xl bg-background/90 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/50 font-mono font-bold text-xs shadow-inner transition-all hover:border-emerald-500/40 placeholder:font-medium placeholder:text-muted-foreground/50"
                     />
                   </div>
                 </div>
@@ -963,16 +1058,16 @@ function UsersPage() {
                       type="text"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="e.g. Forest@2026"
+                      placeholder="Enter initial password"
                       required
-                      className="pl-9.5 h-10 rounded-xl bg-background/90 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/50 font-mono font-bold text-xs shadow-inner transition-all hover:border-emerald-500/40"
+                      className="pl-9.5 h-10 rounded-xl bg-background/90 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/50 font-mono font-bold text-xs shadow-inner transition-all hover:border-emerald-500/40 placeholder:font-medium placeholder:text-muted-foreground/50"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="userRole" className="text-xs font-bold uppercase tracking-wider text-foreground min-h-[22px] flex items-center">
-                    Departmental Role
+                    Departmental Roles
                   </Label>
                   <Select value={userRole} onValueChange={(v) => setUserRole(v as Role)}>
                     <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-bold text-xs shadow-inner transition-all hover:border-emerald-500/40">
@@ -981,11 +1076,90 @@ function UsersPage() {
                     <SelectContent className="rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl text-xs shadow-xl">
                       <SelectItem value="USER" className="font-bold text-emerald-600 dark:text-emerald-400 py-2.5">USER (Standard Profile)</SelectItem>
                       <SelectItem value="ADMIN" className="font-bold text-amber-600 dark:text-amber-400 py-2.5">ADMIN (System Administrator)</SelectItem>
-                      <SelectItem value="Super Admin" className="font-bold py-2.5">Super Admin</SelectItem>
-                      <SelectItem value="Forest Administrator" className="font-bold py-2.5">Forest Administrator</SelectItem>
-                      <SelectItem value="Forest Officer" className="font-bold py-2.5">Forest Officer</SelectItem>
-                      <SelectItem value="Inspector" className="font-bold py-2.5">Inspector</SelectItem>
-                      <SelectItem value="Viewer" className="font-bold py-2.5">Viewer</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5 space-y-2">
+                  <Label htmlFor="stateId" className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center justify-between h-6">
+                    <span className="truncate pr-1 flex items-center gap-1.5">
+                      State
+                      {loadingStates && <Loader2 className="h-3 w-3 animate-spin text-emerald-500 inline" />}
+                    </span>
+                  </Label>
+                  <Select value={stateId} onValueChange={(val) => setStateId(val)}>
+                    <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-semibold text-xs shadow-inner transition-all hover:border-emerald-500/40 w-full focus-visible:ring-2 focus-visible:ring-emerald-500/50">
+                      <SelectValue placeholder={loadingStates ? "Fetching states..." : "Select Master State"} />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl shadow-xl">
+                      {statesList.length === 0 ? (
+                        <SelectItem value="none" disabled className="text-xs">
+                          {loadingStates ? "Loading states from API..." : "No states available"}
+                        </SelectItem>
+                      ) : (
+                        statesList.map((st) => (
+                          <SelectItem key={st.id} value={st.id} className="text-xs font-medium py-2.5">
+                            <span className="font-mono font-bold mr-1.5 text-emerald-600 dark:text-emerald-400">[{st.code}]</span>
+                            {st.name} <span className="text-[10px] text-muted-foreground ml-1 font-mono">({st.id.slice(0, 8)}...)</span>
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5 space-y-2">
+                  <Label htmlFor="districtId" className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center justify-between h-6">
+                    <span className="truncate pr-1 flex items-center gap-1.5">
+                      District (City)
+                      {loadingDistricts && <Loader2 className="h-3 w-3 animate-spin text-emerald-500 inline" />}
+                    </span>
+                  </Label>
+                  <Select value={districtId} onValueChange={(val) => setDistrictId(val)} disabled={!stateId && statesList.length > 0}>
+                    <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-semibold text-xs shadow-inner transition-all hover:border-emerald-500/40 w-full focus-visible:ring-2 focus-visible:ring-emerald-500/50">
+                      <SelectValue placeholder={loadingDistricts ? "Fetching districts..." : stateId ? "Select District" : "Select State First"} />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl shadow-xl">
+                      {districtsList.length === 0 ? (
+                        <SelectItem value="none" disabled className="text-xs">
+                          {loadingDistricts ? "Loading districts from API..." : "No districts found for state"}
+                        </SelectItem>
+                      ) : (
+                        districtsList.map((dt) => (
+                          <SelectItem key={dt.id} value={dt.id} className="text-xs font-medium py-2.5">
+                            <span className="font-mono font-bold mr-1.5 text-emerald-600 dark:text-emerald-400">[{dt.code}]</span>
+                            {dt.name} <span className="text-[10px] text-muted-foreground ml-1 font-mono">({dt.id.slice(0, 8)}...)</span>
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5 space-y-2">
+                  <Label htmlFor="assignmentAreaId" className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center justify-between h-6">
+                    <span className="truncate pr-1 flex items-center gap-1.5">
+                      Area (Panchayat)
+                      {loadingAreas && <Loader2 className="h-3 w-3 animate-spin text-emerald-500 inline" />}
+                    </span>
+                  </Label>
+                  <Select value={assignmentAreaId} onValueChange={(val) => setAssignmentAreaId(val)} disabled={!districtId && districtsList.length > 0}>
+                    <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-semibold text-xs shadow-inner transition-all hover:border-emerald-500/40 w-full focus-visible:ring-2 focus-visible:ring-emerald-500/50">
+                      <SelectValue placeholder={loadingAreas ? "Fetching areas..." : districtId ? "Select Assignment Area" : "Select District First"} />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl shadow-xl">
+                      {assignmentAreasList.length === 0 ? (
+                        <SelectItem value="none" disabled className="text-xs">
+                          {loadingAreas ? "Loading areas from API..." : "No assignment areas found"}
+                        </SelectItem>
+                      ) : (
+                        assignmentAreasList.map((ar) => (
+                          <SelectItem key={ar.id} value={ar.id} className="text-xs font-medium py-2.5">
+                            <span className="font-mono font-bold mr-1.5 text-emerald-600 dark:text-emerald-400">[{ar.type.split("_")[0]}]</span>
+                            {ar.name} <span className="text-[10px] text-muted-foreground ml-1 font-mono">({ar.id.slice(0, 8)}...)</span>
+                          </SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
@@ -995,14 +1169,47 @@ function UsersPage() {
                     Assigned Forest Division / Base Headquarters
                   </Label>
                   <div className="relative group">
-                    <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors group-focus-within:text-emerald-500" />
-                    <Input
-                      id="userRegion"
-                      value={userRegion}
-                      onChange={(e) => setUserRegion(e.target.value)}
-                      placeholder="e.g. Dehradun Forest Division (North Circle)"
-                      className="pl-9.5 h-10 rounded-xl bg-background/90 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/50 font-semibold text-xs shadow-inner transition-all hover:border-emerald-500/40"
-                    />
+                    <Popover open={openDivisionCombo} onOpenChange={setOpenDivisionCombo}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          role="combobox"
+                          aria-expanded={openDivisionCombo}
+                          className="w-full justify-between pl-9.5 h-10 rounded-xl bg-background/90 border-border/80 font-semibold text-xs shadow-inner transition-all hover:border-emerald-500/40"
+                        >
+                          <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors group-focus-within:text-emerald-500" />
+                          {userRegion ? userRegion : "Select or search division..."}
+                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent side="bottom" align="start" sideOffset={4} avoidCollisions={false} collisionPadding={20} className="w-[var(--radix-popover-trigger-width)] p-0 rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl shadow-xl z-[100]">
+                        <Command>
+                          <CommandInput placeholder="Search division..." />
+                          <CommandList style={{ maxHeight: "min(300px, calc(var(--radix-popover-content-available-height) - 50px))" }} className="overflow-y-auto custom-scrollbar">
+                            <CommandEmpty>No division found.</CommandEmpty>
+                            <CommandGroup>
+                              {allDivisions.map((div) => (
+                                <CommandItem
+                                  key={div.id}
+                                  value={div.name}
+                                  onSelect={(currentValue) => {
+                                    setUserRegion(currentValue === userRegion ? "" : currentValue);
+                                    setOpenDivisionCombo(false);
+                                  }}
+                                  className="font-medium text-xs py-2"
+                                >
+                                  <Check
+                                    className={`mr-2 h-4 w-4 ${userRegion === div.name ? "opacity-100 text-emerald-600" : "opacity-0"
+                                      }`}
+                                  />
+                                  {div.name}
+                                </CommandItem>
+                              ))}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                 </div>
 
@@ -1124,7 +1331,7 @@ function UsersPage() {
                         <SelectValue placeholder="Select an active departmental user ID..." />
                       </SelectTrigger>
                       <SelectContent className="max-h-72 rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl shadow-2xl">
-                        {list.map((u) => (
+                        {list.filter((u) => u.role?.toUpperCase() !== "ADMIN").map((u) => (
                           <SelectItem key={u.id} value={u.id} className="py-2.5 rounded-lg cursor-pointer transition-colors">
                             <div className="flex items-center justify-between w-full pr-2 gap-3 text-xs">
                               <div className="flex items-center gap-2">

@@ -95,7 +95,7 @@ export async function handleUsersWithTaskApi(request: Request): Promise<Response
       // 2. Try proxying/forwarding to external HirectX/Evanya gateway if configured/online
       let gatewayResponse = null;
       try {
-        const extRes = await fetch("https://hirectx.com/evanya/api/admin/users-with-task", {
+        const extRes = await fetch("https://hirectx.com/evanya-dev/api/admin/users-with-task", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -143,7 +143,7 @@ export async function handleUsersWithTaskApi(request: Request): Promise<Response
 
   if (request.method === "GET") {
     try {
-      const extRes = await fetch("https://hirectx.com/evanya/api/admin/users-with-task", {
+      const extRes = await fetch("https://hirectx.com/evanya-dev/api/admin/users-with-task", {
         method: "GET",
         headers: {
           "Authorization": getValidAuthHeader(request),
@@ -151,7 +151,7 @@ export async function handleUsersWithTaskApi(request: Request): Promise<Response
       });
       const extData = await extRes.json().catch(() => null);
       return new Response(
-        JSON.stringify(extData || { success: extRes.ok, status: extRes.status, message: `HTTP ${extRes.status} from enterprise gateway https://hirectx.com/evanya/api/admin/users-with-task` }),
+        JSON.stringify(extData || { success: extRes.ok, status: extRes.status, message: `HTTP ${extRes.status} from enterprise gateway https://hirectx.com/evanya-dev/api/admin/users-with-task` }),
         { status: extRes.status || 500, headers: { "Content-Type": "application/json" } }
       );
     } catch (extErr: any) {
