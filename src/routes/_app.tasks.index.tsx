@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { users, type User } from "@/lib/mock/data";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import {
@@ -124,21 +123,46 @@ function TasksPage() {
           if (t.status === "PENDING") status = "Pending Calibration";
           if (t.status === "COMPLETED") status = "Completed";
 
+          const registeredCount =
+            typeof t._count?.treeRecords === "number"
+              ? t._count.treeRecords
+              : Array.isArray(t.treeRecords)
+                ? t.treeRecords.length
+                : 0;
+          const targetTrees = Number(t.targetCount ?? t.numberOfTrees ?? t.totalTrees ?? registeredCount ?? 0);
+          const targetTags = Number(t.numberOfTags ?? t.tagQuota ?? t.tagCount ?? targetTrees);
+          const computedProgress =
+            t.progressPercent !== undefined
+              ? t.progressPercent
+              : t.progress !== undefined
+                ? t.progress
+                : t.status === "COMPLETED"
+                  ? 100
+                  : targetTrees > 0 && registeredCount > 0
+                    ? Math.min(100, Math.round((registeredCount / targetTrees) * 100))
+                    : 0;
+          const areaLabel =
+            t.area?.name ||
+            t.region ||
+            [t.area?.district?.name, t.area?.state?.name].filter(Boolean).join(", ") ||
+            t.districtId ||
+            "—";
+
           return {
-            id: t.id || `TSK-2026-${String(101 + idx).padStart(3, "0")}`,
-            title: t.title || "Forest Survey & Tagging Mission",
-            description: t.description || "Attach UHF transponders and verify tree GPS logs in assigned sector.",
-            assignedOfficer: t.assignedTo?.name || t.assignedTo?.fullName || t.assignedOfficerName || t.assignedToId || "Unknown Officer",
-            officerId: t.assignedTo?.id || t.assignedToId || "U-XXX",
-            region: t.region || t.districtId || "Dehradun Forest Division",
-            numberOfTrees: t.numberOfTrees || 25,
-            numberOfTags: t.numberOfTags || t.numberOfTrees || 25,
+            id: t.id || `TSK-${idx + 1}`,
+            title: t.title || "Untitled Task",
+            description: t.description || "",
+            assignedOfficer: t.assignedTo?.name || t.assignedTo?.fullName || t.assignedOfficerName || t.assignedToId || "Unassigned",
+            officerId: t.assignedTo?.id || t.assignedToId || "—",
+            region: areaLabel,
+            numberOfTrees: targetTrees,
+            numberOfTags: targetTags,
             tagType: t.tagType || "UHF",
-            tagBatchRange: t.tagBatchRange || "TAG-2026-80001 to 80050",
+            tagBatchRange: t.tagBatchRange || "—",
             status: status,
-            progressPercent: t.progressPercent !== undefined ? t.progressPercent : (t.progress !== undefined ? t.progress : (t.status === "COMPLETED" ? 100 : t.status === "PENDING" ? 0 : ((idx * 23) % 70) + 15)),
-            assignedAt: t.createdAt || t.assignedAt || new Date().toISOString(),
-            deadline: t.deadline || new Date(Date.now() + 86400e3 * 5).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
+            progressPercent: computedProgress,
+            assignedAt: t.createdAt || t.assignedAt || "",
+            deadline: t.deadline || "—",
           };
         });
         setFetchedTasks(mapped);
@@ -164,10 +188,11 @@ function TasksPage() {
   const totalPages = Math.ceil(filteredTasks.length / itemsPerPage);
   const paginatedTasks = filteredTasks.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
-  const totalTasks = taskStats.totalAssignedTasks || 0;
+  const totalTasks = taskStats.totalAssignedTasks || fetchedTasks.length;
   const inProgressTasks = taskStats.activeMissions || 0;
   const completedTasks = taskStats.completedMissions || 0;
-  const totalAllocatedTags = taskStats.totalAllocatedTags || 0;
+  const totalAllocatedTags =
+    taskStats.totalAllocatedTags || fetchedTasks.reduce((acc, t) => acc + (t.numberOfTags || 0), 0);
 
   return (
     <div className="space-y-4 pb-12 animate-in fade-in duration-300">
@@ -181,7 +206,7 @@ function TasksPage() {
           >
             <Link to="/users" search={{ mode: "assign_task" } as any}>
               <Plus className="h-4 w-4 text-white" />
-              <span>+ Assign New Field Task</span>
+              <span>Assign New Field Task</span>
             </Link>
           </Button>
         }
@@ -392,20 +417,26 @@ function TasksPage() {
                       </div>
                     </TableCell>
 
-                    <TableCell className="py-3">
-                      <div className="space-y-1">
+                    <TableCell className="py-3 min-w-[180px]">
+                      <div className="space-y-1.5">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                          <MapPin className="h-3 w-3 text-emerald-500 shrink-0" />
-                          <span className="truncate max-w-[170px]" title={t.region}>{t.region}</span>
+                          <MapPin className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                          <span className="truncate max-w-[180px]" title={t.region}>{t.region}</span>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <Badge variant="outline" className="text-[9px] font-bold bg-primary/10 text-primary border-primary/20 gap-1 px-1.5 py-0 h-4">
-                            <Trees className="h-2.5 w-2.5" />
-                            {t.numberOfTrees} Trees
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            variant="outline"
+                            className="whitespace-nowrap shrink-0 text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 border-emerald-500/25 gap-1 px-2 py-0.5 h-5 rounded-md"
+                          >
+                            <Trees className="h-3 w-3 shrink-0" />
+                            <span>{t.numberOfTrees} Trees</span>
                           </Badge>
-                          <Badge variant="outline" className="text-[9px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20 gap-1 px-1.5 py-0 h-4">
-                            <Tag className="h-2.5 w-2.5" />
-                            {t.numberOfTags} Tags
+                          <Badge
+                            variant="outline"
+                            className="whitespace-nowrap shrink-0 text-[10px] font-semibold bg-indigo-500/10 text-indigo-700 border-indigo-500/25 gap-1 px-2 py-0.5 h-5 rounded-md"
+                          >
+                            <Tag className="h-3 w-3 shrink-0" />
+                            <span>{t.numberOfTags} Tags</span>
                           </Badge>
                         </div>
                       </div>
@@ -419,10 +450,10 @@ function TasksPage() {
                           </span>
                           <Badge
                             className={`text-[8px] font-mono font-extrabold px-1.5 py-0 h-3.5 ${t.tagType === "UHF"
-                                ? "bg-indigo-600 text-white"
-                                : t.tagType === "RFID"
-                                  ? "bg-emerald-600 text-white"
-                                  : "bg-amber-600 text-white"
+                              ? "bg-indigo-600 text-white"
+                              : t.tagType === "RFID"
+                                ? "bg-emerald-600 text-white"
+                                : "bg-amber-600 text-white"
                               }`}
                           >
                             {t.tagType}
@@ -444,15 +475,14 @@ function TasksPage() {
                         </div>
                         <div className="h-2.5 w-full bg-muted/80 rounded-full overflow-hidden border border-border/40 shadow-inner">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 relative overflow-hidden ${
-                              t.progressPercent === 100
+                            className={`h-full rounded-full transition-all duration-500 relative overflow-hidden ${t.progressPercent === 100
                                 ? "bg-gradient-to-r from-teal-500 to-teal-400"
                                 : t.progressPercent > 60
                                   ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
                                   : t.progressPercent > 30
                                     ? "bg-gradient-to-r from-amber-500 to-amber-400"
                                     : "bg-gradient-to-r from-indigo-500 to-indigo-400"
-                            }`}
+                              }`}
                             style={{ width: `${t.progressPercent}%` }}
                           >
                             <div className="absolute inset-0 bg-white/20 w-full animate-[shimmer_2s_infinite] -skew-x-12 translate-x-[-100%]" />
@@ -466,12 +496,12 @@ function TasksPage() {
                         <Badge
                           variant="outline"
                           className={`text-[10px] font-bold px-2 py-0.5 ${t.status === "Completed"
-                              ? "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30"
-                              : t.status === "Urgent Survey"
-                                ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 animate-pulse"
-                                : t.status === "In Progress"
-                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                                  : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                            ? "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30"
+                            : t.status === "Urgent Survey"
+                              ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 animate-pulse"
+                              : t.status === "In Progress"
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
                             }`}
                         >
                           {t.status}
@@ -504,7 +534,7 @@ function TasksPage() {
             </TableBody>
           </Table>
         </div>
-        
+
         {/* Pagination Controls */}
         {filteredTasks.length > 0 && (
           <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20 gap-3">

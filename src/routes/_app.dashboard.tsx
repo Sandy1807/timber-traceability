@@ -12,18 +12,11 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   Activity,
-  ShieldCheck,
-  Radio,
-  FileSpreadsheet,
   Plus,
   RefreshCw,
   Sparkles,
-  CheckCircle2,
-  Clock,
   UserCheck,
-  TrendingUp,
 } from "lucide-react";
-import { trees, regions, kpis, audit, notifications } from "@/lib/mock/data";
 import {
   BarChart,
   Bar,
@@ -40,7 +33,6 @@ import {
   Cell,
   CartesianGrid,
 } from "recharts";
-import { format } from "date-fns";
 
 export const Route = createFileRoute("/_app/dashboard")({
   head: () => ({ meta: [{ title: "Enterprise Command Dashboard — Timber Traceability" }] }),
@@ -86,11 +78,11 @@ function KpiCard({
   label: string;
   value: string;
   icon: any;
-  delta: string;
+  delta?: string;
   up?: boolean;
   gradient?: string;
   iconBg: string;
-  subtext: string;
+  subtext?: string;
 }) {
   return (
     <Card className="group relative overflow-hidden rounded-2xl bg-white border border-slate-200/60 p-5 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] hover:border-emerald-500/20">
@@ -108,48 +100,50 @@ function KpiCard({
         </div>
       </div>
 
-      <div className="relative z-10 mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
-        <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md ${up ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
-          {up ? <ArrowUpRight className="h-3 w-3 stroke-[2.5]" /> : <ArrowDownRight className="h-3 w-3 stroke-[2.5]" />}
-          {delta}
-        </span>
-        <span className="text-[11px] font-medium text-slate-400 truncate max-w-[130px]">
-          {subtext}
-        </span>
-      </div>
+      {(delta || subtext) && (
+        <div className="relative z-10 mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
+          {delta ? (
+            <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md ${up ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+              {up ? <ArrowUpRight className="h-3 w-3 stroke-[2.5]" /> : <ArrowDownRight className="h-3 w-3 stroke-[2.5]" />}
+              {delta}
+            </span>
+          ) : (
+            <span />
+          )}
+          {subtext && (
+            <span className="text-[11px] font-medium text-slate-400 truncate max-w-[160px]">
+              {subtext}
+            </span>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
 
 function Dashboard() {
   const [refreshing, setRefreshing] = useState(false);
-  const [dashboardData, setDashboardData] = useState({
-    totalTrees: kpis.totalTrees,
-    totalRegions: kpis.totalRegions,
-    activeTags: kpis.activeTags,
-    pendingInspections: kpis.pendingInspections,
-    byRegion: regions.slice(0, 8).map((r) => ({
-      name: r.name.split(" ")[0],
-      trees: trees.filter((t) => t.regionId === r.id).length,
-      inspections: Math.floor(trees.filter((t) => t.regionId === r.id).length * 0.15),
-    })),
-    byStatus: [
-      { name: "Active", value: trees.filter((t) => t.status === "Active").length, color: "#10b981", desc: "Monitored healthy trees" },
-      { name: "Under Inspection", value: trees.filter((t) => t.status === "Under Inspection").length, color: "#0ea5e9", desc: "Field officer verification" },
-      { name: "Harvested", value: trees.filter((t) => t.status === "Harvested").length, color: "#f59e0b", desc: "Approved felling & transit" },
-      { name: "Archived", value: trees.filter((t) => t.status === "Archived").length, color: "#64748b", desc: "Retired from active UHF scans" },
-    ],
-    trend: Array.from({ length: 12 }, (_, i) => ({
-      month: format(new Date(2026, i, 1), "MMM"),
-      inspections: 35 + Math.round(Math.sin(i / 1.8) * 14 + i * 2.2),
-      tagsRegistered: 120 + Math.round(Math.cos(i / 2) * 20 + i * 8),
-    })),
-    liveUhfFeed: [
-      { id: "LOG-901", tag: "TAG-2026-88120", location: "Dehradun Forest Division", officer: "Rajesh Kumar (RO)", status: "Verified OK", time: "12 secs ago", rssi: "-54 dBm" },
-      { id: "LOG-902", tag: "TAG-2026-71044", location: "Corbett Buffer Zone B", officer: "Anita Sharma (DFO)", status: "Transit Check", time: "48 secs ago", rssi: "-61 dBm" },
-      { id: "LOG-903", tag: "TAG-2026-99301", location: "Haridwar Depot Gate 2", officer: "Vikram Singh (Guard)", status: "Scan Synced", time: "2 mins ago", rssi: "-58 dBm" },
-      { id: "LOG-904", tag: "TAG-2026-34011", location: "Nainital Highlands Sec 4", officer: "Sunita Verma (RO)", status: "Verified OK", time: "5 mins ago", rssi: "-52 dBm" },
-    ]
+  const [apiLatencyMs, setApiLatencyMs] = useState<number | null>(null);
+  const [fieldOfficersCount, setFieldOfficersCount] = useState<number | null>(null);
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [dashboardData, setDashboardData] = useState<{
+    totalTrees: number;
+    totalRegions: number;
+    activeTags: number;
+    pendingInspections: number;
+    byRegion: any[];
+    byStatus: { name: string; value: number; color: string; desc: string }[];
+    trend: any[];
+    liveUhfFeed: any[];
+  }>({
+    totalTrees: 0,
+    totalRegions: 0,
+    activeTags: 0,
+    pendingInspections: 0,
+    byRegion: [],
+    byStatus: [],
+    trend: [],
+    liveUhfFeed: [],
   });
 
 
@@ -167,39 +161,67 @@ function Dashboard() {
 
   const fetchRealData = async () => {
     setRefreshing(true);
+    const startMs = typeof performance !== "undefined" ? performance.now() : Date.now();
     try {
       const headers = { "Authorization": `Bearer ${getAuthToken()}` };
 
-      const [kpisRes, regionsRes, statusMixRes, trendsRes, uhfFeedRes] = await Promise.all([
+      const [kpisRes, regionsRes, statusMixRes, trendsRes, uhfFeedRes, areasRes, usersRes] = await Promise.all([
         fetch(`${API_BASE_URL}/api/admin/dashboard/kpis`, { headers }).catch(() => null),
         fetch(`${API_BASE_URL}/api/admin/dashboard/regions`, { headers }).catch(() => null),
         fetch(`${API_BASE_URL}/api/admin/dashboard/status-mix`, { headers }).catch(() => null),
         fetch(`${API_BASE_URL}/api/admin/dashboard/trends`, { headers }).catch(() => null),
         fetch(`${API_BASE_URL}/api/admin/dashboard/uhf-feed`, { headers }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/locations/assignment-areas`, { headers }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/admin/users`, { headers }).catch(() => null),
       ]);
 
-      const [kpisData, regionsData, statusMixData, trendsData, uhfFeedData] = await Promise.all([
-        kpisRes?.ok ? kpisRes.json() : null,
-        regionsRes?.ok ? regionsRes.json() : null,
-        statusMixRes?.ok ? statusMixRes.json() : null,
-        trendsRes?.ok ? trendsRes.json() : null,
-        uhfFeedRes?.ok ? uhfFeedRes.json() : null,
+      const endMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const anyOk = Boolean(
+        kpisRes?.ok || regionsRes?.ok || statusMixRes?.ok || trendsRes?.ok || uhfFeedRes?.ok || areasRes?.ok || usersRes?.ok
+      );
+      setApiOnline(anyOk);
+      setApiLatencyMs(anyOk ? Math.max(1, Math.round(endMs - startMs)) : null);
+
+      const [kpisData, regionsData, statusMixData, trendsData, uhfFeedData, areasData, usersData] = await Promise.all([
+        kpisRes?.ok ? kpisRes.json().catch(() => null) : null,
+        regionsRes?.ok ? regionsRes.json().catch(() => null) : null,
+        statusMixRes?.ok ? statusMixRes.json().catch(() => null) : null,
+        trendsRes?.ok ? trendsRes.json().catch(() => null) : null,
+        uhfFeedRes?.ok ? uhfFeedRes.json().catch(() => null) : null,
+        areasRes?.ok ? areasRes.json().catch(() => null) : null,
+        usersRes?.ok ? usersRes.json().catch(() => null) : null,
       ]);
+
+      const rawUsers = usersData?.users || usersData?.data || (Array.isArray(usersData) ? usersData : null);
+      if (typeof kpisData?.fieldOfficers === "number") {
+        setFieldOfficersCount(kpisData.fieldOfficers);
+      } else if (typeof kpisData?.totalUsers === "number") {
+        setFieldOfficersCount(kpisData.totalUsers);
+      } else if (Array.isArray(rawUsers)) {
+        setFieldOfficersCount(rawUsers.length);
+      } else if (typeof usersData?.count === "number") {
+        setFieldOfficersCount(usersData.count);
+      }
+
+      const areasList = Array.isArray(areasData) ? areasData : (Array.isArray(areasData?.data) ? areasData.data : null);
+      const regionsList = Array.isArray(regionsData) ? regionsData : (Array.isArray(regionsData?.data) ? regionsData.data : null);
 
       setDashboardData(prev => {
-        let newData = { ...prev };
+        const newData = { ...prev };
 
         if (kpisData) {
           newData.totalTrees = kpisData.totalTrees ?? prev.totalTrees;
-          newData.totalRegions = kpisData.totalRegions ?? prev.totalRegions;
+          newData.totalRegions = kpisData.totalRegions ?? (areasList ? areasList.length : (regionsList ? regionsList.length : prev.totalRegions));
           newData.activeTags = kpisData.activeTags ?? prev.activeTags;
           newData.pendingInspections = kpisData.pendingInspections ?? prev.pendingInspections;
+        } else if (areasList) {
+          newData.totalRegions = areasList.length;
+        } else if (regionsList) {
+          newData.totalRegions = regionsList.length;
         }
 
-        if (regionsData && Array.isArray(regionsData)) {
-          newData.byRegion = regionsData;
-        } else if (regionsData?.data && Array.isArray(regionsData.data)) {
-          newData.byRegion = regionsData.data;
+        if (regionsList) {
+          newData.byRegion = regionsList;
         }
 
         if (statusMixData && Array.isArray(statusMixData)) {
@@ -234,6 +256,7 @@ function Dashboard() {
       });
     } catch (e) {
       console.error("Error fetching live dashboard data:", e);
+      setApiOnline(false);
     } finally {
       setRefreshing(false);
     }
@@ -247,8 +270,6 @@ function Dashboard() {
     fetchRealData();
   };
 
-  const { byRegion, byStatus, trend, liveUhfFeed } = dashboardData;
-  console.log(liveUhfFeed, "liveUhfFeed8888")
   return (
     <div className="space-y-6 pb-8">
       {/* 1. HERO COMMAND BANNER */}
@@ -266,10 +287,12 @@ function Dashboard() {
               </Badge>
               <Badge className="bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-sm transition-colors flex items-center gap-2">
                 <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-teal-500"></span>
+                  {apiOnline !== false && (
+                    <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${apiOnline ? "bg-teal-400" : "bg-slate-300"}`}></span>
+                  )}
+                  <span className={`relative inline-flex rounded-full h-2 w-2 ${apiOnline === false ? "bg-rose-500" : apiOnline ? "bg-teal-500" : "bg-amber-400"}`}></span>
                 </span>
-                API Gateway Online
+                {apiOnline === false ? "API Gateway Offline" : apiOnline ? "API Gateway Online" : "Connecting..."}
               </Badge>
             </div>
             <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl lg:text-4xl">
@@ -279,7 +302,7 @@ function Dashboard() {
               Real-time synchronization with UHF Chainway C72 mobile readers, departmental quotas, and cryptographic audit trails across Uttarakhand.
             </p>
           </div>
-
+          {/* 
           <div className="flex flex-nowrap items-center gap-2.5 sm:gap-3">
             <Button
               asChild
@@ -308,37 +331,29 @@ function Dashboard() {
             >
               <RefreshCw className={`mr-1.5 h-4 w-4 text-slate-400 ${refreshing ? "animate-spin text-emerald-600" : ""}`} /> Refresh Feed
             </Button>
-          </div>
+          </div> */}
         </div>
 
         {/* Quick Stats Ticker Footer inside Hero */}
-        <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 border-t border-slate-100 bg-slate-50/50">
+        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 border-t border-slate-100 bg-slate-50/50">
           <div className="flex items-center gap-3 p-5">
             <div className="rounded-xl bg-white p-2.5 text-emerald-600 shadow-sm border border-slate-100"><Activity className="h-4 w-4" /></div>
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">System Latency</div>
-              <div className="text-sm font-semibold text-slate-900 mt-0.5">18 ms <span className="text-slate-400 font-medium text-xs ml-0.5">(TLS 1.3)</span></div>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 p-5">
-            <div className="rounded-xl bg-white p-2.5 text-teal-600 shadow-sm border border-slate-100"><Radio className="h-4 w-4" /></div>
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">UHF Scanners</div>
-              <div className="text-sm font-semibold text-slate-900 mt-0.5">42 <span className="text-slate-400 font-medium text-xs ml-0.5">Active</span></div>
+              <div className="text-sm font-semibold text-slate-900 mt-0.5">
+                {apiLatencyMs !== null ? `${apiLatencyMs} ms` : "—"}
+                <span className="text-slate-400 font-medium text-xs ml-1.5">API Response</span>
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-3 p-5">
             <div className="rounded-xl bg-white p-2.5 text-blue-600 shadow-sm border border-slate-100"><UserCheck className="h-4 w-4" /></div>
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Field Officers</div>
-              <div className="text-sm font-semibold text-slate-900 mt-0.5">68 <span className="text-slate-400 font-medium text-xs ml-0.5">Dept.</span></div>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 p-5">
-            <div className="rounded-xl bg-white p-2.5 text-amber-600 shadow-sm border border-slate-100"><ShieldCheck className="h-4 w-4" /></div>
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Integrity</div>
-              <div className="text-sm font-semibold text-emerald-600 mt-0.5">100% <span className="text-emerald-600/70 font-medium text-xs ml-0.5">Crypto</span></div>
+              <div className="text-sm font-semibold text-slate-900 mt-0.5">
+                {fieldOfficersCount !== null ? fieldOfficersCount.toLocaleString() : "—"}
+                <span className="text-slate-400 font-medium text-xs ml-1.5">Registered</span>
+              </div>
             </div>
           </div>
         </div>
@@ -350,47 +365,36 @@ function Dashboard() {
           label="Total Trees Tracked"
           value={dashboardData.totalTrees.toLocaleString()}
           icon={Trees}
-          delta="+1.2% vs last week"
-          up
           gradient="bg-emerald-500"
           iconBg="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-          subtext="Across all 18 ranges"
         />
         <KpiCard
           label="Mapped Forest Regions"
           value={String(dashboardData.totalRegions)}
           icon={MapPinned}
-          delta="2 new buffer zones"
-          up
           gradient="bg-blue-500"
           iconBg="bg-blue-500/15 text-blue-600 dark:text-blue-400"
-          subtext="GPS polygon verified"
         />
         <KpiCard
           label="Active UHF Tree Tags"
           value={dashboardData.activeTags.toLocaleString()}
           icon={TagIcon}
-          delta="98.0% quota deployed"
-          up
           gradient="bg-purple-500"
           iconBg="bg-purple-500/15 text-purple-600 dark:text-purple-400"
-          subtext="860-960 MHz EPC Gen2"
         />
         <KpiCard
           label="Pending Inspections"
           value={String(dashboardData.pendingInspections)}
           icon={AlertTriangle}
-          delta="+18 overdue tickets"
           gradient="bg-amber-500"
           iconBg="bg-amber-500/15 text-amber-600 dark:text-amber-400"
-          subtext="Requires RO clearance"
         />
       </div>
 
       {/* 3. CHARTS GRID */}
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Bar Chart: Trees by Region */}
-        <Card className="bg-white dark:bg-card lg:col-span-2 rounded-2xl border border-border/70 shadow-sm">
+        {/* <Card className="bg-white dark:bg-card lg:col-span-2 rounded-2xl border border-border/70 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between py-4 px-5 border-b border-border/40">
             <div>
               <CardTitle className="font-display text-base font-extrabold tracking-tight text-foreground flex items-center gap-2">
@@ -427,10 +431,10 @@ function Dashboard() {
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
-        </Card>
+        </Card> */}
 
         {/* Donut Chart: Status Mix */}
-        <Card className="bg-white dark:bg-card rounded-2xl border border-border/70 shadow-sm flex flex-col justify-between">
+        {/* <Card className="bg-white dark:bg-card rounded-2xl border border-border/70 shadow-sm flex flex-col justify-between">
           <CardHeader className="py-4 px-5 border-b border-border/40">
             <CardTitle className="font-display text-base font-extrabold tracking-tight text-foreground flex items-center gap-2">
               <PieChart className="h-4.5 w-4.5 text-blue-600 dark:text-blue-400" />
@@ -459,7 +463,6 @@ function Dashboard() {
                   <Tooltip content={<CustomTooltip />} />
                 </PieChart>
               </ResponsiveContainer>
-              {/* Inner Center Label */}
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-widest">Total</span>
                 <span className="font-display text-xl font-black text-foreground">
@@ -488,12 +491,11 @@ function Dashboard() {
               })}
             </div>
           </CardContent>
-        </Card>
+        </Card> */}
       </div>
 
       {/* 4. SECOND ROW CHARTS & TELEMETRY */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Area Chart: 12 Month Trend */}
+      {/* <div className="grid gap-4 lg:grid-cols-3">
         <Card className="bg-white dark:bg-card lg:col-span-2 rounded-2xl border border-border/70 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between py-4 px-5 border-b border-border/40">
             <div>
@@ -533,7 +535,6 @@ function Dashboard() {
           </CardContent>
         </Card>
 
-        {/* Live Hardware UHF Stream Card */}
         <Card className="bg-white dark:bg-card rounded-2xl border border-border/70 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between py-4 px-5 border-b border-border/40">
             <div>
@@ -569,10 +570,10 @@ function Dashboard() {
             ))}
           </CardContent>
         </Card>
-      </div>
+      </div> */}
 
       {/* 5. BOTTOM SECTION: SYSTEM AUDIT & QUICK ALERTS */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* <div className="grid gap-4 lg:grid-cols-2">
         <Card className="bg-white dark:bg-card rounded-2xl border border-border/70 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between py-4 px-5 border-b border-border/40">
             <div>
@@ -649,7 +650,7 @@ function Dashboard() {
             ))}
           </CardContent>
         </Card>
-      </div>
+      </div> */}
     </div>
   );
 }

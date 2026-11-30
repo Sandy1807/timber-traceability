@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Textarea } from "@/components/ui/textarea";
-import { regions, type Role, type User } from "@/lib/mock/data";
+import { type Role, type User } from "@/lib/mock/data";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import {
@@ -44,6 +44,14 @@ export const Route = createFileRoute("/_app/users")({
   head: () => ({ meta: [{ title: "User Management & Task Assignment — Timber Traceability" }] }),
   component: UsersPage,
 });
+
+const DEPARTMENTAL_ROLES: { value: Role; label: string; colorClass: string }[] = [
+  { value: "Forest Officer", label: "Forest Officer (Field Operations)", colorClass: "text-emerald-700" },
+  { value: "Inspector", label: "Inspector (Field Verification)", colorClass: "text-teal-700" },
+  { value: "Forest Administrator", label: "Forest Administrator (Division Level)", colorClass: "text-blue-700" },
+  { value: "ADMIN", label: "ADMIN (System Administrator)", colorClass: "text-amber-600" },
+  { value: "USER", label: "USER (Field Personnel)", colorClass: "text-foreground" },
+];
 
 interface LocationState {
   id: string;
@@ -92,8 +100,8 @@ function UsersPage() {
       setFullName("");
       setPhone("");
       setPassword("");
-      setUserRole("Forest Officer");
-      setUserRegion("Dehradun Forest Division");
+      setUserRole("");
+      setUserRegion("");
       setAccountActive(true);
       setSelectedUserId("");
     } else if (mode === "list") {
@@ -139,15 +147,15 @@ function UsersPage() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
-  const [userRole, setUserRole] = useState<Role>("Forest Officer");
-  const [userRegion, setUserRegion] = useState("Dehradun Forest Division");
+  const [userRole, setUserRole] = useState<Role>("");
+  const [userRegion, setUserRegion] = useState("");
   const [accountActive, setAccountActive] = useState(true);
 
   // Separate Task & Tag Quota assignment states
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
-  const [taskType, setTaskType] = useState("INSTALLATION");
+  const [taskType, setTaskType] = useState("");
   const [authorityType, setAuthorityType] = useState("FOREST_DEPARTMENT");
   const [stateId, setStateId] = useState("");
   const [districtId, setDistrictId] = useState("");
@@ -168,6 +176,7 @@ function UsersPage() {
   const [loadingAreas, setLoadingAreas] = useState(false);
   const [allDivisions, setAllDivisions] = useState<LocationAssignmentArea[]>([]);
   const [openDivisionCombo, setOpenDivisionCombo] = useState(false);
+  const [openRoleCombo, setOpenRoleCombo] = useState(false);
   const [manualLocationMode, setManualLocationMode] = useState(false);
 
   const filteredUsers = list.filter((u) => {
@@ -216,9 +225,6 @@ function UsersPage() {
         const data = await extRes.json();
         if (data?.success && Array.isArray(data.data)) {
           setStatesList(data.data);
-          if (data.data.length > 0 && !stateId) {
-            setStateId(data.data[0].id);
-          }
         }
       }
     } catch (err) {
@@ -243,11 +249,7 @@ function UsersPage() {
         const data = await extRes.json();
         if (data?.success && Array.isArray(data.data)) {
           setDistrictsList(data.data);
-          if (data.data.length > 0) {
-            if (!districtId || !data.data.some((d: any) => d.id === districtId)) {
-              setDistrictId(data.data[0].id);
-            }
-          } else {
+          if (districtId && !data.data.some((d: any) => d.id === districtId)) {
             setDistrictId("");
           }
         }
@@ -274,11 +276,7 @@ function UsersPage() {
         const data = await extRes.json();
         if (data?.success && Array.isArray(data.data)) {
           setAssignmentAreasList(data.data);
-          if (data.data.length > 0) {
-            if (!assignmentAreaId || !data.data.some((a: any) => a.id === assignmentAreaId)) {
-              setAssignmentAreaId(data.data[0].id);
-            }
-          } else {
+          if (assignmentAreaId && !data.data.some((a: any) => a.id === assignmentAreaId)) {
             setAssignmentAreaId("");
           }
         }
@@ -311,12 +309,17 @@ function UsersPage() {
   useEffect(() => {
     if (stateId) {
       fetchDistrictsFromApi(stateId);
+    } else {
+      setDistrictsList([]);
+      setAssignmentAreasList([]);
     }
   }, [stateId]);
 
   useEffect(() => {
     if (stateId && districtId) {
       fetchAssignmentAreasFromApi(stateId, districtId);
+    } else {
+      setAssignmentAreasList([]);
     }
   }, [stateId, districtId, authorityType]);
 
@@ -348,7 +351,6 @@ function UsersPage() {
 
       const rawList = data?.users || data?.data || (Array.isArray(data) ? data : null);
       if (resOk && (data?.success || rawList) && Array.isArray(rawList)) {
-        toast.success(`Extracted ${data?.count ?? rawList.length} real users from ${API_BASE_URL}/api/admin/users`);
         const mapped: User[] = rawList.filter((u) => typeof u?.id === "string" && u.id).map((u: any) => ({
           id: u.id,
           name: u.fullName || u.name || "Unknown User",
@@ -379,18 +381,24 @@ function UsersPage() {
   const handleCreateUserSeparately = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName.trim() || !phone.trim()) {
-      return toast.error("Please fill in full name and phone number.");
+      return toast.error("Please fill in full name and user name.");
     }
     if (!selectedUserId && !password.trim()) {
       return toast.error("Please provide an initial login password.");
+    }
+    if (!userRole) {
+      return toast.error("Please select a departmental role.");
+    }
+    if (!userRegion) {
+      return toast.error("Please select an assigned forest division.");
     }
 
     setLoading(true);
     const payload: any = {
       fullName: fullName.trim(),
       phone: phone.trim(),
-      role: userRole || "Forest Officer",
-      region: userRegion || "Dehradun Forest Division",
+      role: userRole,
+      region: userRegion,
       active: accountActive,
     };
     if (password.trim()) payload.password = password.trim();
@@ -429,13 +437,13 @@ function UsersPage() {
           prev.map((u) =>
             u.id === selectedUserId
               ? {
-                  ...u,
-                  name: payload.fullName,
-                  phone: payload.phone,
-                  role: payload.role,
-                  region: payload.region,
-                  active: payload.active,
-                }
+                ...u,
+                name: payload.fullName,
+                phone: payload.phone,
+                role: payload.role,
+                region: payload.region,
+                active: payload.active,
+              }
               : u
           )
         );
@@ -461,21 +469,15 @@ function UsersPage() {
     const districtObj = districtsList.find((d) => d.id === districtId);
     const areaObj = assignmentAreasList.find((a) => a.id === assignmentAreaId);
 
-    const stateName = stateObj?.name || (stateId && stateId !== "none" ? stateId : "Uttarakhand");
-    const districtName = districtObj?.name || (districtId && districtId !== "none" ? districtId : "Dehradun");
-    const areaName = areaObj?.name || (assignmentAreaId && assignmentAreaId !== "none" ? assignmentAreaId : "Dehradun Forest Division");
+    const stateName = stateObj?.name || (stateId && stateId !== "none" ? stateId : "");
+    const districtName = districtObj?.name || (districtId && districtId !== "none" ? districtId : "");
+    const areaName = areaObj?.name || (assignmentAreaId && assignmentAreaId !== "none" ? assignmentAreaId : "");
 
-    const matchedRegion = regions.find(
-      (r) =>
-        r.name.toLowerCase().includes(areaName.toLowerCase()) ||
-        areaName.toLowerCase().includes(r.name.toLowerCase()) ||
-        r.name.toLowerCase().includes(districtName.toLowerCase())
-    );
-
-    const lat = matchedRegion ? matchedRegion.center[0] : 30.3165;
-    const lng = matchedRegion ? matchedRegion.center[1] : 78.0322;
+    const lat = 30.3165;
+    const lng = 78.0322;
     const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
-    const locationLabel = `${areaName}, ${districtName}, ${stateName}`;
+    const locationParts = [areaName, districtName, stateName].filter(Boolean);
+    const locationLabel = locationParts.length > 0 ? locationParts.join(", ") : "Select State, District, and Area";
 
     return { stateName, districtName, areaName, lat, lng, mapsUrl, locationLabel };
   };
@@ -489,6 +491,14 @@ function UsersPage() {
     }
     if (!taskTitle) {
       toast.error("Please provide a task title.");
+      return;
+    }
+    if (!taskType) {
+      toast.error("Please select an Execution Type.");
+      return;
+    }
+    if (!stateId || !districtId || !assignmentAreaId) {
+      toast.error("Please select State, District, and Area.");
       return;
     }
 
@@ -608,7 +618,7 @@ function UsersPage() {
                 <div className="h-5 w-5 rounded-md bg-white/20 flex items-center justify-center">
                   <UserPlus className="h-3 w-3 text-white" />
                 </div>
-                <span>+ Create User Separately</span>
+                <span>Create User Separately</span>
               </Button>
               <Button
                 onClick={() => handleViewChange("assign_task")}
@@ -617,7 +627,7 @@ function UsersPage() {
                 <div className="h-5 w-5 rounded-md bg-white/20 flex items-center justify-center">
                   <Tag className="h-3 w-3 text-white" />
                 </div>
-                <span>+ Assign Task & Tag Quota</span>
+                <span> Assign Task & Tag Quota</span>
               </Button>
             </div>
           ) : (
@@ -1001,7 +1011,7 @@ function UsersPage() {
             </div>
           </CardHeader>
 
-          <form onSubmit={handleCreateUserSeparately}>
+          <form onSubmit={handleCreateUserSeparately} autoComplete="off">
             <CardContent className="p-5 sm:p-7 space-y-6">
               <div className="flex items-center justify-between border-b border-border/70 pb-3">
                 <div className="flex items-center gap-2.5">
@@ -1029,6 +1039,8 @@ function UsersPage() {
                   </Label>
                   <Input
                     id="fullName"
+                    name="officer-full-name"
+                    autoComplete="off"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. Vikram Singh Rawat"
@@ -1037,21 +1049,24 @@ function UsersPage() {
                   />
                 </div>
 
-                {/* 2. Official Phone Number (Login ID) */}
+                {/* 2. User Name */}
                 <div className="space-y-2">
                   <Label htmlFor="phone" className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1">
-                    <span>Phone Number (Login ID)</span>
+                    <span>User Name</span>
                     <span className="text-emerald-600 font-extrabold">*</span>
                   </Label>
                   <div className="relative group">
-                    <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors group-focus-within:text-emerald-500" />
+                    <UserCheck className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors group-focus-within:text-emerald-500" />
                     <Input
                       id="phone"
+                      name="officer-username"
+                      type="text"
+                      autoComplete="off"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="e.g. 9876543210"
+                      placeholder="e.g. vikram.rawat"
                       required
-                      className="pl-9.5 h-10 rounded-xl bg-background/90 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/50 font-mono font-bold text-xs shadow-inner transition-all hover:border-emerald-500/40"
+                      className="pl-9.5 h-10 rounded-xl bg-background/90 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/50 font-semibold text-xs shadow-inner transition-all hover:border-emerald-500/40"
                     />
                   </div>
                 </div>
@@ -1066,7 +1081,9 @@ function UsersPage() {
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors group-focus-within:text-emerald-500" />
                     <Input
                       id="password"
+                      name="officer-login-password"
                       type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={selectedUserId ? "Leave empty to keep current password" : "Enter initial password"}
@@ -1083,58 +1100,105 @@ function UsersPage() {
                   </div>
                 </div>
 
-                {/* 4. Departmental Role */}
+                {/* 4. Departmental Role (Searchable) */}
                 <div className="space-y-2">
-                  <Label htmlFor="userRole" className="text-xs font-bold uppercase tracking-wider text-foreground">
-                    Departmental Role
+                  <Label htmlFor="userRole" className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1">
+                    <span>Departmental Role</span>
+                    <span className="text-emerald-600 font-extrabold">*</span>
                   </Label>
-                  <Select value={userRole || "Forest Officer"} onValueChange={(v) => setUserRole(v as Role)}>
-                    <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-bold text-xs shadow-inner transition-all hover:border-emerald-500/40">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl text-xs shadow-xl">
-                      <SelectItem value="Forest Officer" className="font-bold text-emerald-700 dark:text-emerald-400 py-2.5">
-                        Forest Officer (Field Operations)
-                      </SelectItem>
-                      <SelectItem value="Inspector" className="font-bold text-teal-700 dark:text-teal-400 py-2.5">
-                        Inspector (Field Verification)
-                      </SelectItem>
-                      <SelectItem value="Forest Administrator" className="font-bold text-blue-700 dark:text-blue-400 py-2.5">
-                        Forest Administrator (Division Level)
-                      </SelectItem>
-                      <SelectItem value="ADMIN" className="font-bold text-amber-600 dark:text-amber-400 py-2.5">
-                        ADMIN (System Administrator)
-                      </SelectItem>
-                      <SelectItem value="USER" className="font-bold text-foreground py-2.5">
-                        USER (Field Personnel)
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Popover open={openRoleCombo} onOpenChange={setOpenRoleCombo}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        id="userRole"
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={openRoleCombo}
+                        className="w-full justify-between h-10 rounded-xl bg-background/90 border-border/80 font-bold text-xs shadow-inner transition-all hover:border-emerald-500/40 hover:bg-background"
+                      >
+                        <span className={userRole ? "text-foreground truncate" : "text-muted-foreground font-medium"}>
+                          {DEPARTMENTAL_ROLES.find((r) => r.value === userRole)?.label || userRole || "Select Departmental Role"}
+                        </span>
+                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0 rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl shadow-xl" align="start">
+                      <Command>
+                        <CommandInput placeholder="Search departmental role..." className="h-9 text-xs" />
+                        <CommandList>
+                          <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">No matching role found.</CommandEmpty>
+                          <CommandGroup>
+                            {DEPARTMENTAL_ROLES.map((r) => (
+                              <CommandItem
+                                key={r.value}
+                                value={`${r.value} ${r.label}`}
+                                onSelect={() => {
+                                  setUserRole(r.value);
+                                  setOpenRoleCombo(false);
+                                }}
+                                className={`text-xs font-bold py-2.5 cursor-pointer ${r.colorClass}`}
+                              >
+                                <Check className={`mr-2 h-3.5 w-3.5 ${userRole === r.value ? "opacity-100 text-emerald-600" : "opacity-0"}`} />
+                                {r.label}
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>
                 </div>
 
-                {/* 5. Assigned Forest Division / Base Headquarters */}
+                {/* 5. Assigned Forest Division / Base Headquarters (Searchable) */}
                 <div className="space-y-2 sm:col-span-2">
-                  <Label htmlFor="userRegion" className="text-xs font-bold uppercase tracking-wider text-foreground">
-                    Assigned Forest Division / Base Headquarters
+                  <Label htmlFor="userRegion" className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1">
+                    <span>Assigned Forest Division / Base Headquarters</span>
+                    <span className="text-emerald-600 font-extrabold">*</span>
                   </Label>
-                  <Select
-                    value={userRegion || "Dehradun Forest Division"}
-                    onValueChange={(val) => setUserRegion(val)}
-                  >
-                    <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-semibold text-xs shadow-inner transition-all hover:border-emerald-500/40">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="h-4 w-4 text-emerald-600 shrink-0" />
-                        <SelectValue placeholder="Select Forest Division" />
-                      </div>
-                    </SelectTrigger>
-                    <SelectContent className="max-h-64 rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl text-xs shadow-xl">
-                      {regions.map((reg) => (
-                        <SelectItem key={reg.id} value={reg.name} className="py-2 font-medium">
-                          {reg.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Popover open={openDivisionCombo} onOpenChange={setOpenDivisionCombo}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        id="userRegion"
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={openDivisionCombo}
+                        className="w-full justify-between h-10 rounded-xl bg-background/90 border-border/80 font-semibold text-xs shadow-inner transition-all hover:border-emerald-500/40 hover:bg-background"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <MapPin className="h-4 w-4 text-emerald-600 shrink-0" />
+                          <span className={userRegion ? "text-foreground truncate" : "text-muted-foreground font-medium truncate"}>
+                            {userRegion || "Select Forest Division"}
+                          </span>
+                        </div>
+                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0 rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl shadow-xl" align="start">
+                      <Command>
+                        <CommandInput placeholder="Search forest division..." className="h-9 text-xs" />
+                        <CommandList className="max-h-64">
+                          <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">No division found.</CommandEmpty>
+                          <CommandGroup>
+                            {allDivisions.map((div) => (
+                              <CommandItem
+                                key={div.id}
+                                value={`${div.name} ${div.type || ""}`}
+                                onSelect={() => {
+                                  setUserRegion(div.name);
+                                  setOpenDivisionCombo(false);
+                                }}
+                                className="text-xs font-medium py-2 cursor-pointer"
+                              >
+                                <Check className={`mr-2 h-3.5 w-3.5 shrink-0 ${userRegion === div.name ? "opacity-100 text-emerald-600" : "opacity-0"}`} />
+                                <span className="truncate">{div.name}</span>
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>
                 </div>
 
                 {/* 6. Account Status Active Toggle */}
@@ -1323,7 +1387,7 @@ function UsersPage() {
                     </Label>
                     <Select value={taskType} onValueChange={setTaskType}>
                       <SelectTrigger className="h-10 rounded-xl bg-background/90 border-amber-500/40 font-bold text-xs shadow-inner transition-all hover:border-amber-500/60">
-                        <SelectValue />
+                        <SelectValue placeholder="Select Execution Type" />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl text-xs shadow-xl">
                         <SelectItem value="INSTALLATION" className="font-bold py-2.5">INSTALLATION (TagAadhar Slots)</SelectItem>
@@ -1378,7 +1442,14 @@ function UsersPage() {
                       </span>
                     </Label>
                     {!manualLocationMode ? (
-                      <Select value={stateId} onValueChange={(val) => setStateId(val)}>
+                      <Select
+                        value={stateId}
+                        onValueChange={(val) => {
+                          setStateId(val);
+                          setDistrictId("");
+                          setAssignmentAreaId("");
+                        }}
+                      >
                         <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-mono text-xs font-bold shadow-inner transition-all hover:border-indigo-500/40 w-full">
                           <SelectValue placeholder={loadingStates ? "Fetching states..." : "Select Master State"} />
                         </SelectTrigger>
@@ -1416,7 +1487,14 @@ function UsersPage() {
                       </span>
                     </Label>
                     {!manualLocationMode ? (
-                      <Select value={districtId} onValueChange={(val) => setDistrictId(val)} disabled={!stateId && statesList.length > 0}>
+                      <Select
+                        value={districtId}
+                        onValueChange={(val) => {
+                          setDistrictId(val);
+                          setAssignmentAreaId("");
+                        }}
+                        disabled={!stateId}
+                      >
                         <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-mono text-xs font-bold shadow-inner transition-all hover:border-indigo-500/40 w-full">
                           <SelectValue placeholder={loadingDistricts ? "Fetching districts..." : stateId ? "Select District" : "Select State First"} />
                         </SelectTrigger>
@@ -1454,7 +1532,7 @@ function UsersPage() {
                       </span>
                     </Label>
                     {!manualLocationMode ? (
-                      <Select value={assignmentAreaId} onValueChange={(val) => setAssignmentAreaId(val)} disabled={!districtId && districtsList.length > 0}>
+                      <Select value={assignmentAreaId} onValueChange={(val) => setAssignmentAreaId(val)} disabled={!districtId}>
                         <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-mono text-xs font-bold shadow-inner transition-all hover:border-indigo-500/40 w-full">
                           <SelectValue placeholder={loadingAreas ? "Fetching areas..." : districtId ? "Select Assignment Area" : "Select District First"} />
                         </SelectTrigger>
@@ -1505,7 +1583,7 @@ function UsersPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5">
+              {/* <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5">
                 <div>
                   <h3 className="text-sm font-bold">Survey location</h3>
                   <p className="text-xs text-muted-foreground">{getComputedLocation().locationLabel}</p>
@@ -1517,7 +1595,7 @@ function UsersPage() {
                     Preview Map
                   </a>
                 </Button>
-              </div>
+              </div> */}
 
               <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-5 border-t border-border/70">
                 <Button

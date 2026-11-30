@@ -132,10 +132,8 @@ function RegisteredTreesPage() {
             allTreeRecords.sort((a, b) => b.rawDate - a.rawDate);
 
             setRecords(allTreeRecords);
-            toast.success(`Loaded ${allTreeRecords.length} detailed tree records`);
           } else {
             setRecords([]);
-            toast.info("No detailed tree records found");
           }
         }
       } catch (err) {

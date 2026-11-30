@@ -1,5 +1,5 @@
 import { signInRequest } from "@/lib/api-client";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import {
   Eye, EyeOff, TreePine, ShieldCheck, MapPinned, Lock, Phone,
@@ -10,11 +10,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useAuth } from "@/lib/auth";
+import { getStoredSession, useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import UttarakhandLogo from "@/assets/uttarakhand-logo.png";
 
 export const Route = createFileRoute("/login")({
+  beforeLoad: () => {
+    if (typeof window !== "undefined" && getStoredSession()) {
+      throw redirect({ to: "/dashboard" });
+    }
+  },
   head: () => ({ meta: [{ title: "Sign in — Timber Traceability System Pro" }] }),
   component: LoginPage,
 });
@@ -28,13 +33,19 @@ const LIVE_TELEMETRY = [
 
 function LoginPage() {
   const nav = useNavigate();
-  const { signIn } = useAuth();
+  const { session, signIn } = useAuth();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [tickerIndex, setTickerIndex] = useState(0);
+
+  useEffect(() => {
+    if (session?.token) {
+      nav({ to: "/dashboard", replace: true });
+    }
+  }, [session, nav]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -71,41 +82,33 @@ function LoginPage() {
   return (
     <div className="grid min-h-screen lg:h-screen lg:max-h-screen lg:overflow-hidden w-full lg:grid-cols-12 bg-background selection:bg-primary selection:text-primary-foreground">
       {/* Left Column — High-Tech Forest Command Center Panel (7 cols) */}
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-emerald-950 via-slate-950 to-teal-950 p-6 lg:p-8 text-white lg:flex lg:col-span-7 h-full max-h-screen">
-        {/* Topographic grid pattern & animated ambient glowing orbs */}
-        <div className="absolute inset-0 opacity-25 [background-image:radial-gradient(circle_at_20%_20%,oklch(0.68_0.16_145/0.4),transparent_45%),radial-gradient(circle_at_80%_75%,oklch(0.55_0.14_80/0.3),transparent_50%),linear-gradient(to_right,#10b98115_1px,transparent_1px),linear-gradient(to_bottom,#10b98115_1px,transparent_1px)] [background-size:100%_100%,100%_100%,32px_32px,32px_32px]" />
+      <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-emerald-50 via-teal-50/70 to-amber-50/40 border-r border-emerald-200/60 p-6 lg:p-8 text-slate-900 lg:flex lg:col-span-7 h-full max-h-screen">
+        {/* Topographic grid pattern & ambient soft glows */}
+        <div className="absolute inset-0 opacity-60 [background-image:radial-gradient(circle_at_20%_20%,oklch(0.85_0.08_145/0.35),transparent_45%),radial-gradient(circle_at_80%_75%,oklch(0.88_0.08_85/0.28),transparent_50%),linear-gradient(to_right,#10b98114_1px,transparent_1px),linear-gradient(to_bottom,#10b98114_1px,transparent_1px)] [background-size:100%_100%,100%_100%,32px_32px,32px_32px]" />
 
         {/* Header branding & portal status badge */}
         <div className="relative z-10 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="relative grid shrink-0 place-items-center rounded-xl bg-white/10 p-1.5 backdrop-blur-md border border-white/15 shadow-lg">
-              <img src={UttarakhandLogo} alt="Government of Uttarakhand" className="w-12 h-14 object-contain drop-shadow-md" />
-              <div className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 ring-2 ring-slate-950">
-                <CheckCircle2 className="h-2 w-2 text-slate-950" />
+            <div className="relative grid shrink-0 place-items-center rounded-xl bg-white/90 p-1.5 backdrop-blur-md border border-emerald-200/80 shadow-sm">
+              <img src={UttarakhandLogo} alt="Government of Uttarakhand" className="w-12 h-14 object-contain drop-shadow-sm" />
+              <div className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-600 ring-2 ring-white">
+                <CheckCircle2 className="h-2 w-2 text-white" />
               </div>
             </div>
             <div>
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 backdrop-blur">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/70 bg-emerald-100/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 backdrop-blur">
                 <span className="relative flex h-1.5 w-1.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-600"></span>
                 </span>
                 LIVE COMMAND PORTAL · V3.4.0 PRO
               </div>
-              <h2 className="mt-0.5 font-display text-lg font-bold tracking-tight text-white leading-tight">
+              <h2 className="mt-0.5 font-display text-lg font-bold tracking-tight text-slate-900 leading-tight">
                 Timber Traceability System
               </h2>
-              <p className="text-[11px] text-emerald-200/70 font-medium">
+              <p className="text-[11px] text-emerald-800/75 font-medium">
                 Ministry of Environment, Forest & Climate Change · Uttarakhand
               </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 backdrop-blur-sm">
-            <Server className="h-3.5 w-3.5 text-emerald-400" />
-            <div className="text-right">
-              <div className="text-[9px] font-semibold uppercase text-emerald-300/80 leading-none">Node Security</div>
-              <div className="text-xs font-bold text-white mt-0.5">256-Bit TLS 1.3</div>
             </div>
           </div>
         </div>
@@ -113,45 +116,19 @@ function LoginPage() {
         {/* Center Hero Content & Interactive Features */}
         <div className="relative z-10 my-auto space-y-5 max-w-2xl py-2 shrink-0">
           <div className="space-y-2.5">
-            <div className="inline-flex items-center gap-2 rounded-lg bg-emerald-900/40 border border-emerald-500/20 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
-              <Sparkles className="h-3 w-3 text-amber-400" />
+            <div className="inline-flex items-center gap-2 rounded-lg bg-emerald-100/80 border border-emerald-200/80 px-2.5 py-1 text-[11px] font-medium text-emerald-800">
+              <Sparkles className="h-3 w-3 text-amber-500" />
               <span>Next-Gen RFID & Satellite Geo-Fencing Platform</span>
             </div>
-            <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight text-white lg:text-5xl">
+            <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight text-slate-900 lg:text-5xl">
               Track. Monitor.<br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-200 to-amber-300">
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-700 via-teal-600 to-emerald-600">
                 Protect Every Tree.
               </span>
             </h1>
-            <p className="text-xs sm:text-sm text-emerald-100/80 leading-relaxed max-w-lg">
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-lg">
               Real-time chain-of-custody intelligence combining IoT UHF tags, blockchain-signed audit logs, and automated transit verification from forest depot to sawmill.
             </p>
-          </div>
-
-          {/* Live Telemetry Ticker Widget */}
-          <div className="relative rounded-xl border border-emerald-500/30 bg-slate-900/80 p-3 backdrop-blur-xl shadow-xl">
-            <div className="flex items-center justify-between border-b border-white/10 pb-1.5 mb-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
-                <Radio className="h-3.5 w-3.5 text-emerald-400 animate-pulse" />
-                <span>LIVE FIELD TELEMETRY STREAM</span>
-              </div>
-              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 border border-emerald-500/30">
-                {LIVE_TELEMETRY[tickerIndex].status}
-              </span>
-            </div>
-            <div className="flex items-start gap-2.5 transition-all duration-300">
-              <div className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                <Activity className="h-3 w-3" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-white/90 font-mono truncate">
-                  {LIVE_TELEMETRY[tickerIndex].text}
-                </p>
-                <span className="text-[9px] text-emerald-400/70 font-mono">
-                  {LIVE_TELEMETRY[tickerIndex].time} · Geo-sweep active
-                </span>
-              </div>
-            </div>
           </div>
 
           {/* 3 Interactive Feature Grid */}
@@ -163,30 +140,29 @@ function LoginPage() {
             ].map(({ Icon, t, d, stat }) => (
               <div
                 key={t}
-                className="group relative overflow-hidden rounded-xl border border-white/10 bg-white/5 p-3 backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-500/50 hover:bg-white/10 hover:shadow-md hover:shadow-emerald-950/50"
+                className="group relative overflow-hidden rounded-xl border border-emerald-200/70 bg-white/85 p-3 backdrop-blur-md shadow-xs transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-400/70 hover:bg-white hover:shadow-md"
               >
                 <div className="absolute top-0 right-0 h-12 w-12 bg-emerald-500/10 rounded-full blur-xl group-hover:bg-emerald-500/20 transition-all" />
                 <div className="flex items-center justify-between mb-1.5">
-                  <div className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 group-hover:scale-110 transition-transform">
+                  <div className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-100 text-emerald-700 border border-emerald-200 group-hover:scale-110 transition-transform">
                     <Icon className="h-3.5 w-3.5" />
                   </div>
-                  <span className="text-[9px] font-bold text-amber-300/90 bg-amber-400/10 px-1.5 py-0.5 rounded-full border border-amber-400/20">
+                  <span className="text-[9px] font-bold text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded-full border border-amber-200">
                     {stat}
                   </span>
                 </div>
-                <div className="text-xs font-bold text-white group-hover:text-emerald-300 transition-colors leading-tight">{t}</div>
-                <div className="text-[10px] text-emerald-200/70 mt-0.5 leading-snug line-clamp-2">{d}</div>
+                <div className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition-colors leading-tight">{t}</div>
+                <div className="text-[10px] text-slate-600 mt-0.5 leading-snug line-clamp-2">{d}</div>
               </div>
             ))}
           </div>
         </div>
 
         {/* Footer info */}
-        <div className="relative z-10 flex items-center justify-between border-t border-white/10 pt-2.5 text-[11px] text-emerald-200/60 shrink-0">
-          <div>© {new Date().getFullYear()} Forest Department · Authorized Personnel Only</div>
+        <div className="relative z-10 flex items-center justify-between border-t border-emerald-200/70 pt-2.5 text-[11px] text-slate-500 shrink-0">
+          <div>© {new Date().getFullYear()} Timber Traceability System</div>
           <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1"><BadgeCheck className="h-3 w-3 text-emerald-400" /> ISO 27001 Certified</span>
-            <span>Helpdesk: 1800-180-4000</span>
+            <span className="flex items-center gap-1"><BadgeCheck className="h-3 w-3 text-emerald-600" /> ISO 27001 Certified</span>
           </div>
         </div>
       </div>
@@ -202,7 +178,7 @@ function LoginPage() {
           <div className="absolute -inset-0.5 rounded-2xl bg-gradient-to-r from-emerald-500/30 via-teal-500/20 to-amber-500/30 opacity-75 blur-md" />
 
           {/* Main Glass Card */}
-          <div className="relative rounded-2xl border border-border/80 bg-card/95 p-6 sm:p-8 shadow-2xl backdrop-blur-2xl dark:bg-card/90">
+          <div className="relative rounded-2xl border border-border/80 bg-card/95 p-6 sm:p-8 shadow-2xl backdrop-blur-2xl">
             {/* Top gradient accent line */}
             <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-500" />
 

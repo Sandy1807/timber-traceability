@@ -1,4 +1,3 @@
-import { API_BASE_URL } from "@/lib/api-client";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
@@ -6,9 +5,9 @@ import {
   SidebarProvider, SidebarTrigger, SidebarInset,
 } from "@/components/ui/sidebar";
 import {
-  LayoutDashboard, Trees, MapPinned, PlusCircle, Tag, ClipboardCheck, Truck,
-  Map, FileBarChart, Users, ScrollText, Settings, LogOut, Bell, Sun, Moon,
-  Search, TreePine, ClipboardList, Database
+  LayoutDashboard, Trees,
+  Map, FileBarChart, Users, ScrollText, Settings, LogOut,
+  Search, ClipboardList, Database
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +17,7 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { useAuth, useTheme } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
 import { useEffect, useState } from "react";
 import UttarakhandLogo from "@/assets/uttarakhand-logo.png";
 
@@ -45,45 +44,22 @@ const admin = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { session, signOut } = useAuth();
-  const { theme, toggle } = useTheme();
   const nav2 = useNavigate();
-  const [unread, setUnread] = useState(0);
   const [q, setQ] = useState("");
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (!session && path !== "/login") nav2({ to: "/login" });
-  }, [session, path, nav2]);
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
-    if (!session) return;
-    const fetchUnreadCount = async () => {
-      try {
-        const getAuthToken = () => {
-          try {
-            const sessionToken = JSON.parse(localStorage.getItem("tts.session") || "{}")?.token;
-            if (sessionToken) return sessionToken;
-          } catch { }
-          return localStorage.getItem("adminToken") || localStorage.getItem("token") || "";
-        };
+    if (!mounted) return;
+    if (!session && path !== "/login") nav2({ to: "/login", replace: true });
+  }, [mounted, session, path, nav2]);
 
-        const res = await fetch(`${API_BASE_URL}/api/admin/notifications`, {
-          headers: { "Authorization": `Bearer ${getAuthToken()}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const notifs = Array.isArray(data) ? data : (data.notifications || data.data || []);
-          setUnread(notifs.filter((n: any) => !n.read).length);
-        } else {
-          setUnread(0);
-        }
-      } catch (err) {
-        console.error("Failed to fetch notification count:", err);
-        setUnread(0);
-      }
-    };
-    fetchUnreadCount();
-  }, [session, path]);
+  if (!mounted || !session) {
+    return <div className="min-h-screen bg-background" />;
+  }
 
   return (
     <SidebarProvider>
@@ -179,20 +155,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </SidebarContent>
 
         <SidebarFooter className="p-2 border-t border-border/50 group-data-[collapsible=icon]:p-1">
-          <div className="group-data-[collapsible=icon]:hidden mb-1.5 px-2 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500/10 via-background to-teal-500/10 border border-emerald-500/20 shadow-inner">
-            <div className="flex items-center justify-between text-[9px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
-              <span className="flex items-center gap-1">
-                <span className="h-1 w-1 rounded-full bg-emerald-500 animate-ping" />
-                UHF Hardware
-              </span>
-              <Badge className="bg-emerald-600/20 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 text-[8px] px-1 py-0">
-                860 MHz OK
-              </Badge>
-            </div>
-            <p className="text-[9px] text-muted-foreground mt-0.5 truncate">
-              Chainway C72 Linked
-            </p>
-          </div>
           <SidebarMenu className="group-data-[collapsible=icon]:items-center">
             <SidebarMenuItem className="group-data-[collapsible=icon]:w-full group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
               <SidebarMenuButton
@@ -245,30 +207,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
               <span className="tracking-tight">API GATEWAY: ONLINE (`200 OK`)</span>
             </div> */}
-
-            {/* Quick Actions Container */}
-            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-card/60 border border-border/70 shadow-2xs backdrop-blur-md">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={toggle}
-                aria-label="Toggle theme"
-                className="h-8 w-8 rounded-lg hover:bg-emerald-500/15 text-foreground transition-all duration-200 shrink-0"
-              >
-                {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400 animate-in spin-in-90 duration-300" /> : <Moon className="h-4 w-4 text-slate-700 animate-in spin-in-90 duration-300" />}
-              </Button>
-
-              <Button variant="ghost" size="icon" asChild className="relative h-8 w-8 rounded-lg hover:bg-emerald-500/15 text-foreground transition-all duration-200 shrink-0">
-                <Link to="/notifications" aria-label="Notifications">
-                  <Bell className="h-4 w-4" />
-                  {unread > 0 && (
-                    <span className="absolute -right-1 -top-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-gradient-to-r from-rose-600 to-red-600 px-1 text-[9px] font-extrabold text-white shadow-md animate-pulse">
-                      {unread}
-                    </span>
-                  )}
-                </Link>
-              </Button>
-            </div>
 
             {/* Premium Profile Badge Trigger */}
             <DropdownMenu>
