@@ -220,7 +220,7 @@ function LoginPage() {
                     id="phone"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. 9000000001 or officer@forest.gov.in"
+                    placeholder="username"
                     className="pl-9 h-10 rounded-xl border-border/80 bg-background/60 shadow-sm focus-visible:ring-2 focus-visible:ring-primary/40 transition-all font-medium text-xs"
                     required
                   />
