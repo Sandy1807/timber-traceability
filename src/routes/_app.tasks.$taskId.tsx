@@ -1,3 +1,5 @@
+import { resolveUploadUrl } from "@/lib/upload-url";
+import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +21,6 @@ function InspectTaskPage() {
   const [taskData, setTaskData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
 
   const getAuthToken = () => {
     try {
@@ -29,7 +30,7 @@ function InspectTaskPage() {
     return (
       localStorage.getItem("adminToken") ||
       localStorage.getItem("token") ||
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI3ZDI2ZTc2OS05YzNmLTQwMmYtYWE1Yy1jNWZkYTk4MzQ5NDkiLCJyb2xlIjoiQURNSU4iLCJpYXQiOjE3ODM1ODkyMTksImV4cCI6MTc4NDE5NDAxOX0.W3Avbz1WnoQ_8UPI2OnwnXLJ5Fn8q1RFiXQ4NhupEkw"
+      ""
     );
   };
 
@@ -282,18 +283,19 @@ function InspectTaskPage() {
                     </TableCell>
                     <TableCell className="py-3">
                       {(() => {
-                        let photoUrl = record.photos?.find((photo: any) => photo.category === "FULL_PHOTO")?.url 
-                          || record.photos?.[0]?.url
-                          || (typeof record.photo === 'string' ? record.photo : record.photo?.url)
-                          || null;
+                        const allPhotos = (record.photos || []).flatMap((photo: any) => {
+                          const url = resolveUploadUrl(photo, API_BASE_URL);
+                          return url ? [{ url, category: photo?.category }] : [];
+                        });
+                        const photoUrl = allPhotos.find((photo: { category?: string }) => photo.category === "FULL_PHOTO")?.url
+                          || allPhotos[0]?.url
+                          || resolveUploadUrl(record.photo, API_BASE_URL);
 
-                        let allPhotos = record.photos || [];
-
-                        if (allPhotos && allPhotos.length > 0) {
+                        if (allPhotos.length > 0) {
                           return (
                             <Dialog>
                               <DialogTrigger asChild>
-                                <img src={photoUrl || ''} alt="Tree" className="h-10 w-10 rounded-md object-cover border border-border/40 shadow-sm cursor-pointer hover:opacity-80 transition-opacity" />
+                                <img src={photoUrl} alt="Tree" className="h-10 w-10 rounded-md object-cover border border-border/40 shadow-sm cursor-pointer hover:opacity-80 transition-opacity" />
                               </DialogTrigger>
                               <DialogContent className="sm:max-w-3xl p-6 bg-background border-border/40 shadow-xl overflow-y-auto max-h-[90vh]">
                                 <h2 className="text-xl font-bold mb-4">Tree Photos ({allPhotos.length})</h2>

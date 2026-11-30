@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/lib/api-client";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
@@ -58,7 +59,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!session) return;
     const fetchUnreadCount = async () => {
       try {
-        const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || "https://hirectx.com/evanya-dev";
         const getAuthToken = () => {
           try {
             const sessionToken = JSON.parse(localStorage.getItem("tts.session") || "{}")?.token;

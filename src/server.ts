@@ -1,12 +1,9 @@
 import "./lib/error-capture";
+import { apiBaseMatchesHost } from "./lib/api-base";
+import { API_BASE_URL } from "./lib/api-client";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
-import { handleUsersWithTaskApi } from "./lib/api/users-with-task";
-import { handleAdminUsersApi } from "./lib/api/admin-users";
-import { handleAdminTasksApi } from "./lib/api/admin-tasks";
-import { handleLocationsApi } from "./lib/api/locations";
-import { handleSmsApi } from "./lib/api/sms";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -46,26 +43,11 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
-      if (url.pathname === "/api/admin/users") {
-        return await handleAdminUsersApi(request);
+      if (!apiBaseMatchesHost(API_BASE_URL, url.hostname)) {
+        return new Response("EVANYA API configuration mismatch", { status: 503 });
       }
-      if (url.pathname === "/api/admin/users-with-task") {
-        return await handleUsersWithTaskApi(request);
-      }
-      if (url.pathname === "/api/admin/tasks") {
-        return await handleAdminTasksApi(request);
-      }
-      if (url.pathname === "/api/locations/states") {
-        return await handleLocationsApi(request, "states");
-      }
-      if (url.pathname === "/api/locations/districts") {
-        return await handleLocationsApi(request, "districts");
-      }
-      if (url.pathname === "/api/locations/assignment-areas") {
-        return await handleLocationsApi(request, "assignment-areas");
-      }
-      if (url.pathname.startsWith("/api/admin/sms")) {
-        return await handleSmsApi(request);
+      if (url.pathname.startsWith("/api/")) {
+        return new Response("Not Found", { status: 404 });
       }
 
       const handler = await getServerEntry();
@@ -80,4 +62,3 @@ export default {
     }
   },
 };
-
