@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Textarea } from "@/components/ui/textarea";
-import { regions, type Role, type User } from "@/lib/mock/data";
+import { type Role, type User } from "@/lib/mock/data";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import {
@@ -147,7 +147,7 @@ function UsersPage() {
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
-  const [taskType, setTaskType] = useState("INSTALLATION");
+  const [taskType, setTaskType] = useState("");
   const [authorityType, setAuthorityType] = useState("FOREST_DEPARTMENT");
   const [stateId, setStateId] = useState("");
   const [districtId, setDistrictId] = useState("");
@@ -216,9 +216,6 @@ function UsersPage() {
         const data = await extRes.json();
         if (data?.success && Array.isArray(data.data)) {
           setStatesList(data.data);
-          if (data.data.length > 0 && !stateId) {
-            setStateId(data.data[0].id);
-          }
         }
       }
     } catch (err) {
@@ -243,11 +240,7 @@ function UsersPage() {
         const data = await extRes.json();
         if (data?.success && Array.isArray(data.data)) {
           setDistrictsList(data.data);
-          if (data.data.length > 0) {
-            if (!districtId || !data.data.some((d: any) => d.id === districtId)) {
-              setDistrictId(data.data[0].id);
-            }
-          } else {
+          if (districtId && !data.data.some((d: any) => d.id === districtId)) {
             setDistrictId("");
           }
         }
@@ -274,11 +267,7 @@ function UsersPage() {
         const data = await extRes.json();
         if (data?.success && Array.isArray(data.data)) {
           setAssignmentAreasList(data.data);
-          if (data.data.length > 0) {
-            if (!assignmentAreaId || !data.data.some((a: any) => a.id === assignmentAreaId)) {
-              setAssignmentAreaId(data.data[0].id);
-            }
-          } else {
+          if (assignmentAreaId && !data.data.some((a: any) => a.id === assignmentAreaId)) {
             setAssignmentAreaId("");
           }
         }
@@ -311,12 +300,17 @@ function UsersPage() {
   useEffect(() => {
     if (stateId) {
       fetchDistrictsFromApi(stateId);
+    } else {
+      setDistrictsList([]);
+      setAssignmentAreasList([]);
     }
   }, [stateId]);
 
   useEffect(() => {
     if (stateId && districtId) {
       fetchAssignmentAreasFromApi(stateId, districtId);
+    } else {
+      setAssignmentAreasList([]);
     }
   }, [stateId, districtId, authorityType]);
 
@@ -348,7 +342,6 @@ function UsersPage() {
 
       const rawList = data?.users || data?.data || (Array.isArray(data) ? data : null);
       if (resOk && (data?.success || rawList) && Array.isArray(rawList)) {
-        toast.success(`Extracted ${data?.count ?? rawList.length} real users from ${API_BASE_URL}/api/admin/users`);
         const mapped: User[] = rawList.filter((u) => typeof u?.id === "string" && u.id).map((u: any) => ({
           id: u.id,
           name: u.fullName || u.name || "Unknown User",
@@ -429,13 +422,13 @@ function UsersPage() {
           prev.map((u) =>
             u.id === selectedUserId
               ? {
-                  ...u,
-                  name: payload.fullName,
-                  phone: payload.phone,
-                  role: payload.role,
-                  region: payload.region,
-                  active: payload.active,
-                }
+                ...u,
+                name: payload.fullName,
+                phone: payload.phone,
+                role: payload.role,
+                region: payload.region,
+                active: payload.active,
+              }
               : u
           )
         );
@@ -461,21 +454,15 @@ function UsersPage() {
     const districtObj = districtsList.find((d) => d.id === districtId);
     const areaObj = assignmentAreasList.find((a) => a.id === assignmentAreaId);
 
-    const stateName = stateObj?.name || (stateId && stateId !== "none" ? stateId : "Uttarakhand");
-    const districtName = districtObj?.name || (districtId && districtId !== "none" ? districtId : "Dehradun");
-    const areaName = areaObj?.name || (assignmentAreaId && assignmentAreaId !== "none" ? assignmentAreaId : "Dehradun Forest Division");
+    const stateName = stateObj?.name || (stateId && stateId !== "none" ? stateId : "");
+    const districtName = districtObj?.name || (districtId && districtId !== "none" ? districtId : "");
+    const areaName = areaObj?.name || (assignmentAreaId && assignmentAreaId !== "none" ? assignmentAreaId : "");
 
-    const matchedRegion = regions.find(
-      (r) =>
-        r.name.toLowerCase().includes(areaName.toLowerCase()) ||
-        areaName.toLowerCase().includes(r.name.toLowerCase()) ||
-        r.name.toLowerCase().includes(districtName.toLowerCase())
-    );
-
-    const lat = matchedRegion ? matchedRegion.center[0] : 30.3165;
-    const lng = matchedRegion ? matchedRegion.center[1] : 78.0322;
+    const lat = 30.3165;
+    const lng = 78.0322;
     const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
-    const locationLabel = `${areaName}, ${districtName}, ${stateName}`;
+    const locationParts = [areaName, districtName, stateName].filter(Boolean);
+    const locationLabel = locationParts.length > 0 ? locationParts.join(", ") : "Select State, District, and Area";
 
     return { stateName, districtName, areaName, lat, lng, mapsUrl, locationLabel };
   };
@@ -489,6 +476,14 @@ function UsersPage() {
     }
     if (!taskTitle) {
       toast.error("Please provide a task title.");
+      return;
+    }
+    if (!taskType) {
+      toast.error("Please select an Execution Type.");
+      return;
+    }
+    if (!stateId || !districtId || !assignmentAreaId) {
+      toast.error("Please select State, District, and Area.");
       return;
     }
 
@@ -608,7 +603,7 @@ function UsersPage() {
                 <div className="h-5 w-5 rounded-md bg-white/20 flex items-center justify-center">
                   <UserPlus className="h-3 w-3 text-white" />
                 </div>
-                <span>+ Create User Separately</span>
+                <span>Create User Separately</span>
               </Button>
               <Button
                 onClick={() => handleViewChange("assign_task")}
@@ -617,7 +612,7 @@ function UsersPage() {
                 <div className="h-5 w-5 rounded-md bg-white/20 flex items-center justify-center">
                   <Tag className="h-3 w-3 text-white" />
                 </div>
-                <span>+ Assign Task & Tag Quota</span>
+                <span> Assign Task & Tag Quota</span>
               </Button>
             </div>
           ) : (
@@ -1128,11 +1123,17 @@ function UsersPage() {
                       </div>
                     </SelectTrigger>
                     <SelectContent className="max-h-64 rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl text-xs shadow-xl">
-                      {regions.map((reg) => (
-                        <SelectItem key={reg.id} value={reg.name} className="py-2 font-medium">
-                          {reg.name}
+                      {allDivisions.length > 0 ? (
+                        allDivisions.map((div) => (
+                          <SelectItem key={div.id} value={div.name} className="py-2 font-medium">
+                            {div.name}
+                          </SelectItem>
+                        ))
+                      ) : (
+                        <SelectItem value="Dehradun Forest Division" className="py-2 font-medium">
+                          Dehradun Forest Division
                         </SelectItem>
-                      ))}
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
@@ -1323,7 +1324,7 @@ function UsersPage() {
                     </Label>
                     <Select value={taskType} onValueChange={setTaskType}>
                       <SelectTrigger className="h-10 rounded-xl bg-background/90 border-amber-500/40 font-bold text-xs shadow-inner transition-all hover:border-amber-500/60">
-                        <SelectValue />
+                        <SelectValue placeholder="Select Execution Type" />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl border-border/80 bg-card/95 backdrop-blur-2xl text-xs shadow-xl">
                         <SelectItem value="INSTALLATION" className="font-bold py-2.5">INSTALLATION (TagAadhar Slots)</SelectItem>
@@ -1378,7 +1379,14 @@ function UsersPage() {
                       </span>
                     </Label>
                     {!manualLocationMode ? (
-                      <Select value={stateId} onValueChange={(val) => setStateId(val)}>
+                      <Select
+                        value={stateId}
+                        onValueChange={(val) => {
+                          setStateId(val);
+                          setDistrictId("");
+                          setAssignmentAreaId("");
+                        }}
+                      >
                         <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-mono text-xs font-bold shadow-inner transition-all hover:border-indigo-500/40 w-full">
                           <SelectValue placeholder={loadingStates ? "Fetching states..." : "Select Master State"} />
                         </SelectTrigger>
@@ -1416,7 +1424,14 @@ function UsersPage() {
                       </span>
                     </Label>
                     {!manualLocationMode ? (
-                      <Select value={districtId} onValueChange={(val) => setDistrictId(val)} disabled={!stateId && statesList.length > 0}>
+                      <Select
+                        value={districtId}
+                        onValueChange={(val) => {
+                          setDistrictId(val);
+                          setAssignmentAreaId("");
+                        }}
+                        disabled={!stateId}
+                      >
                         <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-mono text-xs font-bold shadow-inner transition-all hover:border-indigo-500/40 w-full">
                           <SelectValue placeholder={loadingDistricts ? "Fetching districts..." : stateId ? "Select District" : "Select State First"} />
                         </SelectTrigger>
@@ -1454,7 +1469,7 @@ function UsersPage() {
                       </span>
                     </Label>
                     {!manualLocationMode ? (
-                      <Select value={assignmentAreaId} onValueChange={(val) => setAssignmentAreaId(val)} disabled={!districtId && districtsList.length > 0}>
+                      <Select value={assignmentAreaId} onValueChange={(val) => setAssignmentAreaId(val)} disabled={!districtId}>
                         <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-mono text-xs font-bold shadow-inner transition-all hover:border-indigo-500/40 w-full">
                           <SelectValue placeholder={loadingAreas ? "Fetching areas..." : districtId ? "Select Assignment Area" : "Select District First"} />
                         </SelectTrigger>
@@ -1505,7 +1520,7 @@ function UsersPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5">
+              {/* <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5">
                 <div>
                   <h3 className="text-sm font-bold">Survey location</h3>
                   <p className="text-xs text-muted-foreground">{getComputedLocation().locationLabel}</p>
@@ -1517,7 +1532,7 @@ function UsersPage() {
                     Preview Map
                   </a>
                 </Button>
-              </div>
+              </div> */}
 
               <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-5 border-t border-border/70">
                 <Button

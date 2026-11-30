@@ -31,7 +31,7 @@ function Page() {
     return (
       localStorage.getItem("adminToken") ||
       localStorage.getItem("token") ||
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+      ""
     );
   };
 

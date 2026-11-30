@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { useAuth, useTheme } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Role } from "@/lib/mock/data";
 import { toast } from "sonner";
@@ -25,12 +24,11 @@ const PERMS: Record<Role, string[]> = {
 
 function Page() {
   const { session, setRole } = useAuth();
-  const { theme, toggle } = useTheme();
   return (
     <div>
       <PageHeader title="Settings" />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+        <Card className="lg:col-span-2">
           <CardHeader><CardTitle className="text-base">Profile</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div><Label>Name</Label><Input defaultValue={session?.name} /></div>
@@ -45,18 +43,6 @@ function Page() {
               </Select>
             </div>
             <Button onClick={() => toast.success("Profile saved")}>Save</Button>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-base">Appearance</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="font-medium">Dark mode</div>
-                <div className="text-xs text-muted-foreground">Reduce glare for long shifts</div>
-              </div>
-              <Switch checked={theme === "dark"} onCheckedChange={toggle} />
-            </div>
           </CardContent>
         </Card>
         <Card className="lg:col-span-2">

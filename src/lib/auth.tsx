@@ -20,27 +20,36 @@ interface AuthCtx {
 const Ctx = createContext<AuthCtx | null>(null);
 const KEY = "tts.session";
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(() => {
+export function getStoredSession(): Session | null {
   if (typeof window === "undefined") return null;
-
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.token === "string" && parsed.token.trim().length > 0) {
+      return parsed as Session;
+    }
+    return null;
   } catch {
     return null;
   }
-});
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(() => getStoredSession());
   useEffect(() => {
+    document.documentElement.classList.remove("dark");
     try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        setSession(parsed);
-        if (parsed.token) {
-          localStorage.setItem("adminToken", parsed.token);
-          localStorage.setItem("token", parsed.token);
-        }
+      localStorage.removeItem("tts.theme");
+      const parsed = getStoredSession();
+      setSession(parsed);
+      if (parsed?.token) {
+        localStorage.setItem("adminToken", parsed.token);
+        localStorage.setItem("token", parsed.token);
+      } else {
+        localStorage.removeItem(KEY);
+        localStorage.removeItem("adminToken");
+        localStorage.removeItem("token");
       }
     } catch {}
   }, []);
@@ -71,20 +80,4 @@ export function useAuth() {
   const c = useContext(Ctx);
   if (!c) throw new Error("useAuth outside provider");
   return c;
-}
-
-export function useTheme() {
-  const [theme, setTheme] = useState<"dark" | "light">("light");
-  useEffect(() => {
-  const saved = (localStorage.getItem("tts.theme") as "dark" | "light" | null) ?? "light";
-  setTheme(saved);
-  document.documentElement.classList.toggle("dark", saved === "dark");
-}, []);
-  const toggle = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    localStorage.setItem("tts.theme", next);
-    document.documentElement.classList.toggle("dark", next === "dark");
-  };
-  return { theme, toggle };
 }
