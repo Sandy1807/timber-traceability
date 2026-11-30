@@ -6,6 +6,7 @@ import { handleUsersWithTaskApi } from "./lib/api/users-with-task";
 import { handleAdminUsersApi } from "./lib/api/admin-users";
 import { handleAdminTasksApi } from "./lib/api/admin-tasks";
 import { handleLocationsApi } from "./lib/api/locations";
+import { handleSmsApi } from "./lib/api/sms";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -62,6 +63,9 @@ export default {
       }
       if (url.pathname === "/api/locations/assignment-areas") {
         return await handleLocationsApi(request, "assignment-areas");
+      }
+      if (url.pathname.startsWith("/api/admin/sms")) {
+        return await handleSmsApi(request);
       }
 
       const handler = await getServerEntry();

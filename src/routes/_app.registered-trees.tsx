@@ -215,8 +215,9 @@ function RegisteredTreesPage() {
         description="View synchronized field registrations and telemetry logs captured via mobile operations."
       />
 
-      <Card className="glass-card shadow-md border-border/80 overflow-hidden relative">
-        <CardHeader className="bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-transparent border-b border-border/40 pb-4">
+      <Card className="relative overflow-hidden bg-background/40 backdrop-blur-2xl border border-border/30 shadow-2xl rounded-2xl">
+        <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 via-transparent to-indigo-500/5 pointer-events-none" />
+        <CardHeader className="bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-transparent border-b border-border/40 pb-4 relative z-10">
           <div className="flex items-center justify-between">
             <div>
               <CardTitle className="text-sm font-extrabold flex items-center gap-2 text-foreground tracking-tight">
@@ -235,18 +236,18 @@ function RegisteredTreesPage() {
             )}
           </div>
         </CardHeader>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto relative z-10">
           <Table>
-            <TableHeader className="bg-muted/30">
-              <TableRow>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 pl-4">Transponder / UIN</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Photo</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Asset Classification</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Physical Metrics</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">Condition</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3">GPS Telemetry</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 text-right pr-4">Timestamp</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 text-right pr-4">Actions</TableHead>
+            <TableHeader className="bg-muted/40 backdrop-blur-md border-b border-border/40">
+              <TableRow className="hover:bg-transparent border-none">
+                <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 pl-6 whitespace-nowrap">Transponder / UIN</TableHead>
+                <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Photo</TableHead>
+                <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Asset Classification</TableHead>
+                <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Physical Metrics</TableHead>
+                <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Condition</TableHead>
+                <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">GPS Telemetry</TableHead>
+                <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 text-right pr-6 whitespace-nowrap">Timestamp</TableHead>
+                <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 text-right pr-6 whitespace-nowrap">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody className="divide-y divide-border/40">
@@ -273,16 +274,16 @@ function RegisteredTreesPage() {
                 </TableRow>
               ) : (
                 paginatedRecords.map((record, i) => (
-                  <TableRow key={i} className="hover:bg-emerald-500/5 transition-all duration-200">
-                    <TableCell className="pl-4 py-3">
-                      <div className="text-xs font-mono font-extrabold text-foreground flex items-center gap-1.5">
+                  <TableRow key={i} className="hover:bg-muted/30 transition-all duration-300 group border-b border-border/20 bg-transparent hover:shadow-md hover:-translate-y-0.5 relative z-10">
+                    <TableCell className="pl-6 py-4 whitespace-nowrap">
+                      <div className="text-sm font-mono font-extrabold text-foreground flex items-center gap-1.5 group-hover:text-primary transition-colors tracking-tight">
                         {record.uin}
                       </div>
-                      <div className="text-[9px] text-muted-foreground mt-1 truncate max-w-[130px] font-mono bg-muted/50 px-1 py-0.5 rounded border border-border/40 inline-block">
+                      <div className="text-[10px] text-muted-foreground mt-1 truncate max-w-[150px] font-mono bg-muted/50 px-1.5 py-0.5 rounded border border-border/40 inline-block">
                         {record.id}
                       </div>
                     </TableCell>
-                    <TableCell className="py-3">
+                    <TableCell className="py-4 whitespace-nowrap">
                       {record.photo?.url ? (
                         <Dialog>
                           <DialogTrigger asChild>
@@ -290,60 +291,60 @@ function RegisteredTreesPage() {
                               src={record.photo.url}
                               onError={(e) => { e.currentTarget.src = "https://placehold.co/150x150/e2e8f0/64748b?text=Photo+Unavailable" }}
                               alt="Tree"
-                              className="h-10 w-10 rounded-md object-cover border border-border/40 shadow-sm cursor-pointer hover:opacity-80 transition-opacity"
+                              className="h-12 w-12 rounded-lg object-cover border border-border/40 shadow-sm cursor-pointer hover:opacity-80 transition-opacity"
                             />
                           </DialogTrigger>
-                          <DialogContent className="sm:max-w-3xl p-6 bg-background border-border/40 shadow-xl overflow-y-auto max-h-[90vh]">
-                            <h2 className="text-xl font-bold mb-4">Tree Photos ({record.photos?.length || 1})</h2>
+                          <DialogContent className="sm:max-w-3xl p-6 bg-background/95 backdrop-blur-xl border-border/40 shadow-2xl overflow-y-auto max-h-[90vh] rounded-2xl">
+                            <h2 className="text-xl font-bold mb-4 font-display">Tree Photos ({record.photos?.length || 1})</h2>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                               {record.photos && record.photos.length > 0 ? record.photos.map((p: any, idx: number) => {
                                 const imgUrl = p.url?.startsWith('http') ? p.url : (p.fileName ? `${API_BASE_URL}/uploads/${p.fileName}` : (p.uri || p.url));
                                 return (
-                                  <div key={idx} className="space-y-2 bg-muted/10 p-2 rounded-xl border border-border/30">
-                                    <img src={imgUrl} onError={(e) => { e.currentTarget.src = "https://placehold.co/600x400/e2e8f0/64748b?text=Photo+Unavailable" }} alt={`Tree ${p.category || idx}`} className="w-full h-auto max-h-[60vh] rounded-lg object-contain" />
+                                  <div key={idx} className="space-y-2 bg-muted/20 p-2 rounded-xl border border-border/30">
+                                    <img src={imgUrl} onError={(e) => { e.currentTarget.src = "https://placehold.co/600x400/e2e8f0/64748b?text=Photo+Unavailable" }} alt={`Tree ${p.category || idx}`} className="w-full h-auto max-h-[60vh] rounded-lg object-contain shadow-md" />
                                     {p.category && <p className="text-sm font-bold text-center text-muted-foreground mt-2">{p.category.replace(/_/g, ' ')}</p>}
                                   </div>
                                 );
                               }) : (
-                                <div className="space-y-2 bg-muted/10 p-2 rounded-xl border border-border/30">
-                                  <img src={record.photo.url} onError={(e) => { e.currentTarget.src = "https://placehold.co/600x400/e2e8f0/64748b?text=Photo+Unavailable" }} alt="Tree" className="w-full h-auto max-h-[60vh] rounded-lg object-contain" />
+                                <div className="space-y-2 bg-muted/20 p-2 rounded-xl border border-border/30">
+                                  <img src={record.photo.url} onError={(e) => { e.currentTarget.src = "https://placehold.co/600x400/e2e8f0/64748b?text=Photo+Unavailable" }} alt="Tree" className="w-full h-auto max-h-[60vh] rounded-lg object-contain shadow-md" />
                                 </div>
                               )}
                             </div>
                           </DialogContent>
                         </Dialog>
                       ) : (
-                        <div className="h-10 w-10 rounded-md bg-muted/40 flex items-center justify-center border border-border/40 text-muted-foreground/40">
-                          <Trees className="h-4 w-4" />
+                        <div className="h-12 w-12 rounded-lg bg-muted/40 flex items-center justify-center border border-border/40 text-muted-foreground/40 shadow-inner">
+                          <Trees className="h-5 w-5" />
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className="py-3">
-                      <div className="text-xs font-bold text-foreground">{record.treeName}</div>
-                      <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">{record.species}</div>
+                    <TableCell className="py-4 whitespace-nowrap">
+                      <div className="text-sm font-extrabold text-foreground">{record.treeName}</div>
+                      <div className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-1">{record.species}</div>
                     </TableCell>
-                    <TableCell className="py-3">
-                      <div className="flex items-center gap-1.5">
-                        <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 font-mono font-bold bg-muted/30">H: {record.height}m</Badge>
-                        <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 font-mono font-bold bg-muted/30">D: {record.diameter}cm</Badge>
+                    <TableCell className="py-4 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="text-[10px] px-2 py-0.5 font-mono font-bold bg-muted/40 border-border/50 shadow-sm">H: {record.height}m</Badge>
+                        <Badge variant="outline" className="text-[10px] px-2 py-0.5 font-mono font-bold bg-muted/40 border-border/50 shadow-sm">D: {record.diameter}cm</Badge>
                       </div>
                     </TableCell>
-                    <TableCell className="py-3">
-                      <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[9px] font-bold shadow-none px-2 py-0 h-5 flex items-center gap-1 w-max">
-                        <Activity className="h-3 w-3" />
+                    <TableCell className="py-4 whitespace-nowrap">
+                      <Badge className="bg-gradient-to-r from-emerald-500/20 to-teal-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-bold shadow-sm px-2.5 py-1 h-6 flex items-center gap-1.5 w-max rounded-full">
+                        <Activity className="h-3.5 w-3.5" />
                         {record.health}
                       </Badge>
                     </TableCell>
-                    <TableCell className="py-3">
-                      <div className="text-[10px] font-mono font-semibold text-muted-foreground bg-muted/40 p-1 rounded inline-block border border-border/30">
+                    <TableCell className="py-4 whitespace-nowrap">
+                      <div className="text-xs font-mono font-semibold text-muted-foreground bg-muted/40 px-2 py-1.5 rounded-lg inline-block border border-border/40 shadow-sm group-hover:bg-muted/60 transition-colors">
                         {record.lat}, {record.lng}
                       </div>
                     </TableCell>
-                    <TableCell className="py-3 text-[10px] text-muted-foreground font-medium text-right pr-4">
+                    <TableCell className="py-4 text-xs text-muted-foreground font-medium text-right pr-6 whitespace-nowrap">
                       {record.timestamp}
                     </TableCell>
-                    <TableCell className="py-3 text-right pr-4">
-                      <Button variant="ghost" size="icon" onClick={() => openEditModal(record)} className="h-8 w-8 text-muted-foreground hover:text-emerald-600 hover:bg-emerald-500/10 transition-colors">
+                    <TableCell className="py-4 text-right pr-6 whitespace-nowrap">
+                      <Button size="icon" variant="outline" onClick={() => openEditModal(record)} className="h-8 w-8 rounded-full bg-background border-border/50 text-muted-foreground hover:text-emerald-600 hover:bg-emerald-500/10 hover:border-emerald-500/30 shadow-sm transition-all">
                         <Edit2 className="h-4 w-4" />
                       </Button>
                     </TableCell>
@@ -355,19 +356,20 @@ function RegisteredTreesPage() {
         </div>
         
         {/* Pagination Controls */}
+        {/* Premium Pagination Controls */}
         {records.length > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20 gap-3">
-            <div className="flex items-center gap-3">
-              <div className="text-xs text-muted-foreground font-medium">
-                Showing {Math.min(records.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(records.length, currentPage * itemsPerPage)} of {records.length} entries
+          <div className="flex flex-col sm:flex-row items-center justify-between px-6 py-4 border-t border-border/40 bg-muted/10 backdrop-blur-md gap-4 relative z-10">
+            <div className="flex items-center gap-4">
+              <div className="text-sm text-muted-foreground font-semibold">
+                Showing <span className="text-foreground">{Math.min(records.length, (currentPage - 1) * itemsPerPage + 1)}</span> to <span className="text-foreground">{Math.min(records.length, currentPage * itemsPerPage)}</span> of <span className="text-foreground">{records.length}</span> entries
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-muted-foreground">Show</span>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground font-semibold">Show</span>
                 <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
-                  <SelectTrigger className="h-7 text-xs w-[60px]">
+                  <SelectTrigger className="h-8 text-sm w-[70px] rounded-lg border-border/50 bg-background/60 hover:bg-background/80 transition-colors shadow-sm">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="rounded-lg shadow-xl border-border/50 bg-card/95 backdrop-blur-xl">
                     <SelectItem value="5">5</SelectItem>
                     <SelectItem value="10">10</SelectItem>
                     <SelectItem value="20">20</SelectItem>
@@ -376,25 +378,25 @@ function RegisteredTreesPage() {
                 </Select>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 bg-background/40 p-1 rounded-xl border border-border/40 shadow-sm">
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
-                className="h-8 px-3 text-xs"
+                className="h-8 px-4 text-sm font-bold rounded-lg hover:bg-background hover:shadow-sm transition-all text-muted-foreground hover:text-foreground"
               >
                 Previous
               </Button>
-              <div className="text-xs font-semibold px-2">
+              <div className="text-sm font-extrabold px-3 py-1 bg-background rounded-lg shadow-sm border border-border/50 text-primary">
                 Page {currentPage} of {Math.max(1, totalPages)}
               </div>
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages || totalPages === 0}
-                className="h-8 px-3 text-xs"
+                className="h-8 px-4 text-sm font-bold rounded-lg hover:bg-background hover:shadow-sm transition-all text-muted-foreground hover:text-foreground"
               >
                 Next
               </Button>
