@@ -1,21 +1,39 @@
 import { MapContainer, TileLayer, Marker, Popup, Polygon, LayersControl, useMap } from "react-leaflet";
 import L from "leaflet";
-import type { Tree, Region } from "@/lib/mock/data";
-import { useEffect } from "react";
+import type { Region } from "@/lib/mock/data";
+import type { MapTree } from "./leaflet-map";
+import { useEffect, useMemo } from "react";
 
-const mk = (color: string) => new L.DivIcon({
-  className: "",
-  html: `<div style="width:18px;height:18px;border-radius:9999px;background:${color};border:2px solid white;box-shadow:0 0 0 2px rgba(0,0,0,0.35)"></div>`,
-  iconSize: [18, 18], iconAnchor: [9, 9],
-});
+const mk = (color: string) =>
+  new L.DivIcon({
+    className: "",
+    html: `<div style="width:18px;height:18px;border-radius:9999px;background:${color};border:2px solid white;box-shadow:0 0 0 2px rgba(0,0,0,0.35)"></div>`,
+    iconSize: [18, 18],
+    iconAnchor: [9, 9],
+  });
+
+const mkCluster = (count: number, color: string) =>
+  new L.DivIcon({
+    className: "",
+    html: `<div style="width:32px;height:32px;border-radius:9999px;background:${color};color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.4)">${count}</div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+  });
+
 const greenIcon = mk("#22c55e");
 const amberIcon = mk("#f59e0b");
 const brownIcon = mk("#a16207");
 
-function iconFor(t: Tree) {
+function iconFor(t: MapTree) {
   if (t.status === "Under Inspection") return amberIcon;
   if (t.status === "Harvested" || t.status === "Archived") return brownIcon;
   return greenIcon;
+}
+
+function clusterColor(group: MapTree[]) {
+  if (group.some((t) => t.status === "Under Inspection")) return "#f59e0b";
+  if (group.every((t) => t.status === "Harvested" || t.status === "Archived")) return "#a16207";
+  return "#16a34a";
 }
 
 function FlyTo({ center, zoom }: { center?: [number, number]; zoom?: number }) {
@@ -26,9 +44,34 @@ function FlyTo({ center, zoom }: { center?: [number, number]; zoom?: number }) {
   return null;
 }
 
-export function MapClient({ trees, regions, height = "70vh", center = [21.5, 80.0], zoom = 5, onMarker }: {
-  trees: Tree[]; regions?: Region[]; height?: string; center?: [number, number]; zoom?: number; onMarker?: (t: Tree) => void;
+export function MapClient({
+  trees,
+  regions,
+  height = "70vh",
+  center = [21.5, 80.0],
+  zoom = 5,
+  onMarker,
+  onClusterClick,
+}: {
+  trees: MapTree[];
+  regions?: Region[];
+  height?: string;
+  center?: [number, number];
+  zoom?: number;
+  onMarker?: (t: MapTree) => void;
+  onClusterClick?: (trees: MapTree[]) => void;
 }) {
+  const clusters = useMemo(() => {
+    const groups = new Map<string, MapTree[]>();
+    trees.forEach((t) => {
+      const key = `${t.lat.toFixed(3)},${t.lng.toFixed(3)}`;
+      const existing = groups.get(key);
+      if (existing) existing.push(t);
+      else groups.set(key, [t]);
+    });
+    return Array.from(groups.values());
+  }, [trees]);
+
   return (
     <div className="overflow-hidden rounded-xl border" style={{ height }}>
       <MapContainer center={center} zoom={zoom} style={{ height: "100%", width: "100%" }} scrollWheelZoom>
@@ -48,20 +91,72 @@ export function MapClient({ trees, regions, height = "70vh", center = [21.5, 80.
             <Popup><strong>{r.name}</strong><br />Officer: {r.officer}<br />{r.area} ha</Popup>
           </Polygon>
         ))}
-        {trees.map((t) => (
-          <Marker key={t.tagId} position={[t.lat, t.lng]} icon={iconFor(t)} eventHandlers={{ click: () => onMarker?.(t) }}>
-            <Popup>
-              <div style={{ minWidth: 180 }}>
-                <div style={{ fontWeight: 600 }}>{t.name}</div>
-                <div style={{ fontSize: 12 }}>Tag: {t.tagId}</div>
-                <div style={{ fontSize: 12 }}>{t.species}</div>
-                <div style={{ fontSize: 12 }}>{t.lat.toFixed(3)}, {t.lng.toFixed(3)}</div>
-                <div style={{ fontSize: 12 }}>Status: {t.status}</div>
-                <a style={{ color: "#22c55e", fontSize: 12 }} href={`/trees/${t.tagId}`}>View details →</a>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
+        {clusters.map((group) => {
+          const first = group[0];
+          const avgLat = group.reduce((sum, item) => sum + item.lat, 0) / group.length;
+          const avgLng = group.reduce((sum, item) => sum + item.lng, 0) / group.length;
+          const isCluster = group.length > 1;
+          const markerIcon = isCluster ? mkCluster(group.length, clusterColor(group)) : iconFor(first);
+
+          return (
+            <Marker
+              key={group.map((g) => g.tagId).join("|")}
+              position={[avgLat, avgLng]}
+              icon={markerIcon}
+              eventHandlers={{
+                click: () => {
+                  onMarker?.(first);
+                  onClusterClick?.(group);
+                },
+              }}
+            >
+              <Popup maxWidth={320}>
+                {isCluster ? (
+                  <div style={{ minWidth: 230, maxWidth: 290 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6, color: "#065f46" }}>
+                      {group.length} Scanned Trees at this Location
+                    </div>
+                    <div style={{ maxHeight: 210, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+                      {group.map((t, idx) => (
+                        <div
+                          key={`${t.tagId}-${idx}`}
+                          style={{
+                            border: "1px solid #e2e8f0",
+                            borderRadius: 8,
+                            padding: "6px 8px",
+                            background: "#f8fafc",
+                            fontSize: 11,
+                          }}
+                        >
+                          <div style={{ fontWeight: 700, color: "#0f172a" }}>
+                            {idx + 1}. {t.name}
+                          </div>
+                          <div style={{ color: "#475569", fontFamily: "monospace" }}>Tag: {t.tagId}</div>
+                          <div style={{ color: "#475569" }}>
+                            {t.species} · {t.healthLabel || t.status}
+                          </div>
+                          <div style={{ color: "#64748b", fontSize: 10 }}>
+                            {t.lat.toFixed(4)}, {t.lng.toFixed(4)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ minWidth: 190 }}>
+                    <div style={{ fontWeight: 700 }}>{first.name}</div>
+                    <div style={{ fontSize: 12, fontFamily: "monospace" }}>Tag: {first.tagId}</div>
+                    <div style={{ fontSize: 12 }}>{first.species}</div>
+                    <div style={{ fontSize: 12 }}>
+                      {first.lat.toFixed(4)}, {first.lng.toFixed(4)}
+                    </div>
+                    <div style={{ fontSize: 12 }}>Status: {first.healthLabel || first.status}</div>
+                  </div>
+                )}
+              </Popup>
+            </Marker>
+          );
+        })}
         <FlyTo center={center} zoom={zoom} />
       </MapContainer>
     </div>
