@@ -1,13 +1,21 @@
 import { useEffect, useState } from "react";
 import type { Tree, Region } from "@/lib/mock/data";
 
+export interface MapTree extends Tree {
+  photoUrl?: string;
+  areaName?: string;
+  healthLabel?: string;
+  scannedAt?: string;
+}
+
 interface Props {
-  trees: Tree[];
+  trees: MapTree[];
   regions?: Region[];
   height?: string;
   center?: [number, number];
   zoom?: number;
-  onMarker?: (t: Tree) => void;
+  onMarker?: (t: MapTree) => void;
+  onClusterClick?: (trees: MapTree[]) => void;
 }
 
 export function LeafletMap(props: Props) {
@@ -16,7 +24,14 @@ export function LeafletMap(props: Props) {
     import("./leaflet-map-client").then((m) => setComp(() => m.MapClient));
   }, []);
   if (!Comp) {
-    return <div className="grid w-full place-items-center rounded-xl border bg-muted text-sm text-muted-foreground" style={{ height: props.height ?? "70vh" }}>Loading map…</div>;
+    return (
+      <div
+        className="grid w-full place-items-center rounded-xl border bg-muted text-sm text-muted-foreground"
+        style={{ height: props.height ?? "70vh" }}
+      >
+        Loading map…
+      </div>
+    );
   }
   return <Comp {...props} />;
 }
