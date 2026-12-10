@@ -1,4 +1,5 @@
 import { resolveUploadUrl } from "@/lib/upload-url";
+import { spreadDuplicateCoordinates } from "@/lib/gps-display";
 import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
@@ -125,7 +126,21 @@ function RegisteredTreesPage() {
             };
           };
 
-          const allTreeRecords = validTrees.map((r: any, idx: number) => mapRecord(r, idx));
+          const rawMapped = validTrees.map((r: any, idx: number) => mapRecord(r, idx));
+          const resolvedCoords = spreadDuplicateCoordinates(
+            rawMapped.map((r: any, idx: number) => ({
+              key: String(
+                r.id !== "UNKNOWN-ID" ? r.id : r.uin !== "UNKNOWN-UIN" ? r.uin : `row-${idx}`,
+              ),
+              lat: r.lat,
+              lng: r.lng,
+            })),
+          );
+          const allTreeRecords = rawMapped.map((r: any, idx: number) => ({
+            ...r,
+            lat: resolvedCoords[idx]?.latText ?? r.lat,
+            lng: resolvedCoords[idx]?.lngText ?? r.lng,
+          }));
 
           if (allTreeRecords.length > 0) {
             // Sort by descending rawDate so newest registrations appear on top
