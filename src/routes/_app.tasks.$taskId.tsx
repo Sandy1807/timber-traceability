@@ -1,4 +1,5 @@
 import { resolveUploadUrl } from "@/lib/upload-url";
+import { spreadDuplicateCoordinates } from "@/lib/gps-display";
 import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
@@ -49,7 +50,20 @@ function InspectTaskPage() {
           const data = await extRes.json();
           const foundTask = data?.data || data;
           if (foundTask && Object.keys(foundTask).length > 0) {
-            setTaskData(foundTask);
+            const rawRecords = Array.isArray(foundTask.treeRecords) ? foundTask.treeRecords : [];
+            const resolvedCoords = spreadDuplicateCoordinates(
+              rawRecords.map((r: any, idx: number) => ({
+                key: String(r._id || r.id || r.aadharNumber || `task-rec-${idx}`),
+                lat: r.gpsLocation?.coordinates?.[1] ?? r.lat ?? r.latitude,
+                lng: r.gpsLocation?.coordinates?.[0] ?? r.lng ?? r.longitude,
+              })),
+            );
+            const enrichedRecords = rawRecords.map((r: any, idx: number) => ({
+              ...r,
+              _displayLat: resolvedCoords[idx]?.latText,
+              _displayLng: resolvedCoords[idx]?.lngText,
+            }));
+            setTaskData({ ...foundTask, treeRecords: enrichedRecords });
             toast.success("Task details loaded successfully");
           } else {
             toast.error("Task not found in the response.");
@@ -345,7 +359,9 @@ function InspectTaskPage() {
                     </TableCell>
                     <TableCell className="py-3">
                       <div className="text-[10px] font-mono font-semibold text-muted-foreground bg-muted/40 p-1 rounded inline-block border border-border/30">
-                        {record.latitude?.toFixed(5)}, {record.longitude?.toFixed(5)}
+                        {record._displayLat && record._displayLng
+                          ? `${record._displayLat}, ${record._displayLng}`
+                          : `${record.latitude?.toFixed(5)}, ${record.longitude?.toFixed(5)}`}
                       </div>
                     </TableCell>
                     <TableCell className="py-3 text-[10px] text-muted-foreground font-medium text-right pr-4">

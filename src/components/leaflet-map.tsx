@@ -6,6 +6,8 @@ export interface MapTree extends Tree {
   areaName?: string;
   healthLabel?: string;
   scannedAt?: string;
+  latText?: string;
+  lngText?: string;
 }
 
 interface Props {

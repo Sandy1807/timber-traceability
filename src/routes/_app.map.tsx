@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "@/lib/api-client";
 import { resolveUploadUrl } from "@/lib/upload-url";
+import { spreadDuplicateCoordinates } from "@/lib/gps-display";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card } from "@/components/ui/card";
@@ -27,6 +28,7 @@ function Page() {
   const { tag, region: initRegion } = Route.useSearch();
   const [region, setRegion] = useState<string>(initRegion ?? "all");
   const [trees, setTrees] = useState<MapTree[]>([]);
+  const [totalRecordsCount, setTotalRecordsCount] = useState<number>(0);
   const [areas, setAreas] = useState<{ id: string; name: string }[]>([]);
   const [selectedTrees, setSelectedTrees] = useState<MapTree[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,48 +65,69 @@ function Page() {
           const tasksData = await tasksRes.json().catch(() => null);
           const rawTasks = tasksData?.tasks || tasksData?.data || (Array.isArray(tasksData) ? tasksData : []);
 
-          const aadharMetaMap = new Map<string, { regionId: string; areaName: string }>();
+          const recordMetaMap = new Map<
+            string,
+            { aadhar?: string; regionId: string; areaName: string; fallbackRecord: any }
+          >();
+
           rawTasks.forEach((task: any) => {
             const taskRegion = task.area?.id || task.assignmentAreaId || task.districtId || "";
             const areaName = task.area?.name || "";
             if (Array.isArray(task.treeRecords)) {
-              task.treeRecords.forEach((record: any) => {
-                const key = record.aadharNumber || record.tagId;
-                if (key && !aadharMetaMap.has(key)) {
-                  aadharMetaMap.set(key, { regionId: taskRegion, areaName });
+              task.treeRecords.forEach((record: any, idx: number) => {
+                const aadhar = record.aadharNumber || record.tagId;
+                const dedupeKey = aadhar || record.id || record._id || `${task.id || "task"}-${idx}`;
+                if (!recordMetaMap.has(dedupeKey)) {
+                  recordMetaMap.set(dedupeKey, {
+                    aadhar,
+                    regionId: taskRegion,
+                    areaName,
+                    fallbackRecord: record,
+                  });
                 }
               });
             }
           });
 
+          setTotalRecordsCount(recordMetaMap.size);
+
           const scannedTrees = await Promise.all(
-            Array.from(aadharMetaMap.keys()).map(async (aadhar) => {
-              try {
-                const res = await fetch(`${API_BASE_URL}/api/trees/scan?aadharNumber=${encodeURIComponent(aadhar)}`, { headers });
-                if (!res.ok) return null;
-                const data = await res.json().catch(() => null);
-                const tree = data?.data || data;
-                return Array.isArray(tree) ? tree[0] : tree;
-              } catch {
-                return null;
+            Array.from(recordMetaMap.entries()).map(async ([dedupeKey, meta]) => {
+              if (meta.aadhar) {
+                try {
+                  const res = await fetch(
+                    `${API_BASE_URL}/api/trees/scan?aadharNumber=${encodeURIComponent(meta.aadhar)}`,
+                    { headers },
+                  );
+                  if (res.ok) {
+                    const data = await res.json().catch(() => null);
+                    const tree = data?.data || data;
+                    const resolved = Array.isArray(tree) ? tree[0] : tree;
+                    if (resolved && Object.keys(resolved).length > 0) {
+                      return { dedupeKey, record: resolved, meta };
+                    }
+                  }
+                } catch {
+                  // Fall back to inline record from task.treeRecords below
+                }
               }
-            })
+              return { dedupeKey, record: meta.fallbackRecord, meta };
+            }),
           );
 
-          const mappedTrees: MapTree[] = scannedTrees
-            .filter((t) => t && Object.keys(t).length > 0)
-            .map((record: any) => {
+          const mappedTrees: (MapTree & { _stableKey: string })[] = scannedTrees
+            .filter((entry) => entry.record && Object.keys(entry.record).length > 0)
+            .map(({ dedupeKey, record, meta }) => {
               const hasCoords = Array.isArray(record.gpsLocation?.coordinates) && record.gpsLocation.coordinates.length >= 2;
               const lat = Number(hasCoords ? record.gpsLocation.coordinates[1] : (record.lat ?? record.latitude ?? 0));
               const lng = Number(hasCoords ? record.gpsLocation.coordinates[0] : (record.lng ?? record.longitude ?? 0));
-              const tagId = record.aadharNumber || record.tagId || record.uin || record.id || "";
-              const rawCond = String(record.condition || record.health || "").toUpperCase();
+              const tagId = record.aadharNumber || record.tagId || record.uin || record.id || dedupeKey;
+              const rawCond = String(record.condition || record.treeHealth || record.health || "").toUpperCase();
               let status: TreeStatus = "Active";
               if (rawCond.includes("INSPECT")) status = "Under Inspection";
               else if (rawCond.includes("HARVEST")) status = "Harvested";
               else if (rawCond.includes("ARCHIV")) status = "Archived";
 
-              const meta = aadharMetaMap.get(tagId);
               const photoUrl =
                 resolveUploadUrl(record.photos?.find((p: any) => p.category === "FULL_PHOTO"), API_BASE_URL) ||
                 resolveUploadUrl(record.photos?.[0], API_BASE_URL) ||
@@ -112,18 +135,19 @@ function Page() {
               const rawDate = record.timestamp || record.createdAt;
 
               return {
+                _stableKey: String(record._id || record.id || tagId),
                 tagId,
                 name: record.treeName || record.species || tagId,
                 species: record.species || record.treeName || "Unknown Species",
-                regionId: record.assignmentAreaId || meta?.regionId || "",
-                areaName: record.area?.name || meta?.areaName || "",
+                regionId: record.assignmentAreaId || meta.regionId || "",
+                areaName: record.area?.name || meta.areaName || "",
                 lat,
                 lng,
                 age: Number(record.age || 0),
                 diameter: Number(record.girth ?? record.diameter ?? record.estimatedGirth ?? 0),
                 height: Number(record.height ?? record.estimatedHeight ?? 0),
                 status,
-                healthLabel: record.condition || record.health || status,
+                healthLabel: record.condition || record.treeHealth || record.health || status,
                 lastInspection: record.updatedAt || record.createdAt || "",
                 registeredAt: rawDate || "",
                 scannedAt: rawDate
@@ -135,7 +159,22 @@ function Page() {
             })
             .filter((t) => Number.isFinite(t.lat) && Number.isFinite(t.lng) && (t.lat !== 0 || t.lng !== 0));
 
-          setTrees(mappedTrees);
+          const resolvedCoords = spreadDuplicateCoordinates(
+            mappedTrees.map((t) => ({
+              key: t._stableKey,
+              lat: t.lat,
+              lng: t.lng,
+            })),
+          );
+          const spreadTrees: MapTree[] = mappedTrees.map(({ _stableKey: _ignored, ...t }, idx) => ({
+            ...t,
+            lat: resolvedCoords[idx]?.lat ?? t.lat,
+            lng: resolvedCoords[idx]?.lng ?? t.lng,
+            latText: resolvedCoords[idx]?.latText,
+            lngText: resolvedCoords[idx]?.lngText,
+          }));
+
+          setTrees(spreadTrees);
         }
       } catch (err) {
         console.error("Failed to load forest map data:", err);
@@ -160,11 +199,19 @@ function Page() {
       : UTTARAKHAND_CENTER;
   const zoom = focused ? 15 : visible.length > 0 ? 12 : 8;
 
+  const missingGpsCount = region === "all" && totalRecordsCount > visible.length ? totalRecordsCount - visible.length : 0;
+
   return (
     <div>
       <PageHeader
         title="Forest Map View"
-        description={loading ? "Loading live GPS tree coordinates..." : `${visible.length} registered trees plotted from API`}
+        description={
+          loading
+            ? "Loading live GPS tree coordinates..."
+            : missingGpsCount > 0
+              ? `${visible.length} of ${totalRecordsCount} registered trees plotted (${missingGpsCount} missing GPS coordinates)`
+              : `${visible.length} registered trees plotted from API`
+        }
         action={
           <div className="flex items-center gap-2">
             {visible.length > 0 && (
@@ -274,7 +321,7 @@ function Page() {
                       <span>H: {tree.height || 0}m · G: {tree.diameter || 0}cm</span>
                     </div>
                     <div className="flex items-center gap-1 justify-end font-mono">
-                      <span>{tree.lat.toFixed(4)}, {tree.lng.toFixed(4)}</span>
+                      <span>{tree.latText ?? tree.lat.toFixed(6)}, {tree.lngText ?? tree.lng.toFixed(7)}</span>
                     </div>
                   </div>
                   {tree.scannedAt && (
