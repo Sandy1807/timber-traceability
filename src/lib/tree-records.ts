@@ -8,6 +8,7 @@ export interface FetchedTreeEntry {
   districtIds: string[];
   areaName: string;
   areaNames: string[];
+  taskTitle: string;
   identifiers: TreeIdentifiers;
 }
 
@@ -59,17 +60,26 @@ export function extractTreeCoords(record: any): { lat: number; lng: number } {
         ? record.location.coordinates
         : null;
 
-  const lat = Number(
-    geo ? geo[1] : (record?.lat ?? record?.latitude ?? record?.gpsLat ?? 0),
-  );
-  const lng = Number(
-    geo ? geo[0] : (record?.lng ?? record?.lon ?? record?.longitude ?? record?.gpsLng ?? 0),
-  );
+  const geoLat = geo ? Number(geo[1]) : NaN;
+  const geoLng = geo ? Number(geo[0]) : NaN;
+  const hasValidGeo =
+    Number.isFinite(geoLat) &&
+    Number.isFinite(geoLng) &&
+    (geoLat !== 0 || geoLng !== 0);
 
-  return {
-    lat: Number.isFinite(lat) ? lat : 0,
-    lng: Number.isFinite(lng) ? lng : 0,
-  };
+  const directLat = Number(record?.lat ?? record?.latitude ?? record?.gpsLat ?? 0);
+  const directLng = Number(
+    record?.lng ?? record?.lon ?? record?.longitude ?? record?.gpsLng ?? 0,
+  );
+  const hasValidDirect =
+    Number.isFinite(directLat) &&
+    Number.isFinite(directLng) &&
+    (directLat !== 0 || directLng !== 0);
+
+  const lat = hasValidGeo ? geoLat : hasValidDirect ? directLat : 0;
+  const lng = hasValidGeo ? geoLng : hasValidDirect ? directLng : 0;
+
+  return { lat, lng };
 }
 
 async function runInBatches<T, R>(
@@ -290,6 +300,7 @@ export async function fetchAllTreeEntries(
       districtIds: string[];
       areaName: string;
       areaNames: string[];
+      taskTitle: string;
       fallbackRecord: any;
     }
   >();
@@ -303,6 +314,7 @@ export async function fetchAllTreeEntries(
     extraRegionIds: string[] = [],
     extraDistrictIds: string[] = [],
     extraAreaNames: string[] = [],
+    taskTitle = "",
   ) => {
     if (!record || typeof record !== "object") return;
     const ids = extractTreeIdentifiers(record);
@@ -357,6 +369,7 @@ export async function fetchAllTreeEntries(
         districtIds,
         areaName: areaName || areaNames[0] || "",
         areaNames,
+        taskTitle,
         fallbackRecord: record,
       });
     } else {
@@ -367,6 +380,7 @@ export async function fetchAllTreeEntries(
         districtIds: collectStrings(...existing.districtIds, ...districtIds),
         areaName: existing.areaName || areaName || areaNames[0] || "",
         areaNames: collectStrings(...existing.areaNames, ...areaNames),
+        taskTitle: existing.taskTitle || taskTitle,
         fallbackRecord: mergeTreeRecord(existing.fallbackRecord, record),
       });
     }
@@ -386,6 +400,7 @@ export async function fetchAllTreeEntries(
       task?.district?.id,
     );
     const taskAreaNames = collectStrings(task?.area?.name);
+    const taskTitle = nonEmpty(task?.title) || "";
     if (Array.isArray(task?.treeRecords)) {
       task.treeRecords.forEach((record: any, idx: number) => {
         registerRecord(
@@ -396,6 +411,7 @@ export async function fetchAllTreeEntries(
           taskRegionIds,
           taskDistrictIds,
           taskAreaNames,
+          taskTitle,
         );
       });
     }
@@ -490,6 +506,7 @@ export async function fetchAllTreeEntries(
         districtIds,
         areaName: merged?.area?.name || meta.areaName || areaNames[0] || "",
         areaNames,
+        taskTitle: meta.taskTitle,
         identifiers: extractTreeIdentifiers(merged),
       };
     },

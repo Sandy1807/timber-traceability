@@ -36,11 +36,28 @@ function clusterColor(group: MapTree[]) {
   return "#16a34a";
 }
 
-function FlyTo({ center, zoom }: { center?: [number, number]; zoom?: number }) {
+function FlyTo({
+  center,
+  zoom,
+  trees,
+  fitToTrees,
+}: {
+  center?: [number, number];
+  zoom?: number;
+  trees: MapTree[];
+  fitToTrees?: boolean;
+}) {
   const map = useMap();
   useEffect(() => {
+    if (fitToTrees && trees.length > 0) {
+      const bounds = L.latLngBounds(trees.map((t) => [t.lat, t.lng] as [number, number]));
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+        return;
+      }
+    }
     if (center) map.flyTo(center, zoom ?? map.getZoom(), { duration: 0.6 });
-  }, [center, zoom, map]);
+  }, [center, zoom, trees, fitToTrees, map]);
   return null;
 }
 
@@ -158,6 +175,7 @@ export function MapClient({
   height = "70vh",
   center = [21.5, 80.0],
   zoom = 5,
+  fitToTrees = false,
   onMarker,
   onClusterClick,
 }: {
@@ -166,6 +184,7 @@ export function MapClient({
   height?: string;
   center?: [number, number];
   zoom?: number;
+  fitToTrees?: boolean;
   onMarker?: (t: MapTree) => void;
   onClusterClick?: (trees: MapTree[]) => void;
 }) {
@@ -189,7 +208,7 @@ export function MapClient({
           </Polygon>
         ))}
         <ClusteredTreeMarkers trees={trees} onMarker={onMarker} onClusterClick={onClusterClick} />
-        <FlyTo center={center} zoom={zoom} />
+        <FlyTo center={center} zoom={zoom} trees={trees} fitToTrees={fitToTrees} />
       </MapContainer>
     </div>
   );

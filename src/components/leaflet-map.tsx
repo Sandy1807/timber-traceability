@@ -7,6 +7,7 @@ export interface MapTree extends Tree {
   areaNames?: string[];
   regionIds?: string[];
   districtIds?: string[];
+  taskTitle?: string;
   healthLabel?: string;
   scannedAt?: string;
   latText?: string;
@@ -19,6 +20,7 @@ interface Props {
   height?: string;
   center?: [number, number];
   zoom?: number;
+  fitToTrees?: boolean;
   onMarker?: (t: MapTree) => void;
   onClusterClick?: (trees: MapTree[]) => void;
 }
