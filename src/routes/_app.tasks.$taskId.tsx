@@ -1,5 +1,6 @@
 import { resolveUploadUrl } from "@/lib/upload-url";
 import { spreadDuplicateCoordinates } from "@/lib/gps-display";
+import { extractTreeCoords, extractTreeIdentifiers } from "@/lib/tree-records";
 import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
@@ -52,17 +53,25 @@ function InspectTaskPage() {
           if (foundTask && Object.keys(foundTask).length > 0) {
             const rawRecords = Array.isArray(foundTask.treeRecords) ? foundTask.treeRecords : [];
             const resolvedCoords = spreadDuplicateCoordinates(
-              rawRecords.map((r: any, idx: number) => ({
-                key: String(r._id || r.id || r.aadharNumber || `task-rec-${idx}`),
-                lat: r.gpsLocation?.coordinates?.[1] ?? r.lat ?? r.latitude,
-                lng: r.gpsLocation?.coordinates?.[0] ?? r.lng ?? r.longitude,
-              })),
+              rawRecords.map((r: any, idx: number) => {
+                const ids = extractTreeIdentifiers(r);
+                const coords = extractTreeCoords(r);
+                return {
+                  key: String(ids.recordId || (ids.displayId !== "UNKNOWN" ? ids.displayId : `task-rec-${idx}`)),
+                  lat: coords.lat,
+                  lng: coords.lng,
+                };
+              }),
             );
-            const enrichedRecords = rawRecords.map((r: any, idx: number) => ({
-              ...r,
-              _displayLat: resolvedCoords[idx]?.latText,
-              _displayLng: resolvedCoords[idx]?.lngText,
-            }));
+            const enrichedRecords = rawRecords.map((r: any, idx: number) => {
+              const ids = extractTreeIdentifiers(r);
+              return {
+                ...r,
+                _displayUin: ids.displayId !== "UNKNOWN" ? ids.displayId : "Pending",
+                _displayLat: resolvedCoords[idx]?.latText,
+                _displayLng: resolvedCoords[idx]?.lngText,
+              };
+            });
             setTaskData({ ...foundTask, treeRecords: enrichedRecords });
             toast.success("Task details loaded successfully");
           } else {
@@ -289,7 +298,7 @@ function InspectTaskPage() {
                   <TableRow key={record.id} className="hover:bg-emerald-500/5 transition-all duration-200">
                     <TableCell className="pl-4 py-3">
                       <div className="text-xs font-mono font-extrabold text-foreground flex items-center gap-1.5">
-                        {record.aadharNumber || "Pending"}
+                        {record._displayUin || record.aadharNumber || "Pending"}
                       </div>
                       <div className="text-[9px] text-muted-foreground mt-1 truncate max-w-[130px] font-mono bg-muted/50 px-1 py-0.5 rounded border border-border/40 inline-block" title={record.id}>
                         {record.id}
