@@ -373,31 +373,19 @@ export async function fetchAllTreeEntries(
   };
 
   hydratedTasks.forEach((task: any, tIdx: number) => {
-    const taskRegion =
-      task?.area?.id ||
-      task?.assignmentAreaId ||
-      task?.assignedTo?.assignmentAreaId ||
-      task?.districtId ||
-      "";
-    const areaName =
-      task?.area?.name || task?.assignedTo?.assignmentArea?.name || "";
+    const taskRegion = task?.area?.id || task?.assignmentAreaId || "";
+    const areaName = task?.area?.name || "";
     const taskRegionIds = collectStrings(
       task?.area?.id,
       task?.assignmentAreaId,
       task?.areaId,
-      task?.assignedTo?.assignmentAreaId,
-      task?.assignedTo?.area?.id,
     );
     const taskDistrictIds = collectStrings(
       task?.districtId,
       task?.area?.districtId,
       task?.district?.id,
-      task?.assignedTo?.districtId,
     );
-    const taskAreaNames = collectStrings(
-      task?.area?.name,
-      task?.assignedTo?.assignmentArea?.name,
-    );
+    const taskAreaNames = collectStrings(task?.area?.name);
     if (Array.isArray(task?.treeRecords)) {
       task.treeRecords.forEach((record: any, idx: number) => {
         registerRecord(

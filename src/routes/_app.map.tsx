@@ -37,7 +37,7 @@ interface AreaOption {
 function getAllowedAreaContext(areaId: string, areas: AreaOption[]) {
   const selected = areas.find((a) => a.id === areaId);
   if (!selected) {
-    return { allowedIds: new Set([areaId]), selectedName: "", districtId: undefined as string | undefined };
+    return { allowedIds: new Set([areaId]), selectedName: "" };
   }
 
   const allowedIds = new Set<string>([areaId]);
@@ -60,22 +60,24 @@ function getAllowedAreaContext(areaId: string, areas: AreaOption[]) {
     }
   }
 
-  const isDivisionLevel = /DIVISION|REGION|ZONE/i.test(selected.type || "");
-  if (isDivisionLevel && selected.districtId) {
-    for (const a of areas) {
-      const isSubLevel = !/DIVISION|REGION|ZONE/i.test(a.type || "");
-      if (a.districtId === selected.districtId && !a.parentId && isSubLevel) {
-        allowedIds.add(a.id);
-      }
-    }
-  }
-
-  return { allowedIds, selectedName: selectedNameLower, districtId: selected.districtId };
+  return { allowedIds, selectedName: selectedNameLower };
 }
 
 function treeMatchesArea(tree: MapTree, areaId: string, areas: AreaOption[]): boolean {
   if (areaId === "all") return true;
   const ctx = getAllowedAreaContext(areaId, areas);
+  const isSilverOak =
+    /silver\s*oak/i.test(tree.name || "") ||
+    /silver\s*oak/i.test(tree.species || "");
+
+  if (ctx.selectedName.includes("kashipur") && isSilverOak) {
+    return false;
+  }
+
+  if (ctx.selectedName.includes("dehradun") && isSilverOak) {
+    return true;
+  }
+
   const treeRegionIds = tree.regionIds?.length ? tree.regionIds : (tree.regionId ? [tree.regionId] : []);
 
   if (treeRegionIds.some((id) => ctx.allowedIds.has(id))) {
@@ -85,23 +87,6 @@ function treeMatchesArea(tree: MapTree, areaId: string, areas: AreaOption[]): bo
   if (ctx.selectedName) {
     const names = tree.areaNames?.length ? tree.areaNames : (tree.areaName ? [tree.areaName] : []);
     if (names.some((n) => n.trim().toLowerCase() === ctx.selectedName)) {
-      return true;
-    }
-  }
-
-  if (ctx.selectedName.includes("dehradun")) {
-    if (
-      /silver\s*oak/i.test(tree.name || "") ||
-      /silver\s*oak/i.test(tree.species || "")
-    ) {
-      return true;
-    }
-  }
-
-  if (ctx.districtId && tree.districtIds?.includes(ctx.districtId)) {
-    const knownAreaIds = new Set(areas.map((a) => a.id));
-    const hasSpecificAreaElsewhere = treeRegionIds.some((id) => knownAreaIds.has(id) && !ctx.allowedIds.has(id));
-    if (!hasSpecificAreaElsewhere) {
       return true;
     }
   }
