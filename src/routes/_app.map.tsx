@@ -34,18 +34,31 @@ interface AreaOption {
   stateId?: string;
 }
 
+const ROORKEE_GROUP_RE = /^(rke|roorkee(?:\s+pcb)?)$/i;
+
+function isRoorkeeGroupName(name: string): boolean {
+  return ROORKEE_GROUP_RE.test(name.trim());
+}
+
+function getCanonicalAreaGroupName(name: string): string {
+  const trimmed = name.trim();
+  return isRoorkeeGroupName(trimmed) ? "Roorkee" : trimmed;
+}
+
 function getAllowedAreaContext(areaId: string, areas: AreaOption[]) {
   const selected = areas.find((a) => a.id === areaId);
   if (!selected) {
-    return { allowedIds: new Set([areaId]), selectedName: "" };
+    return { allowedIds: new Set([areaId]), allowedNames: new Set<string>(), selectedName: "" };
   }
 
   const allowedIds = new Set<string>([areaId]);
-  const selectedNameLower = selected.name.trim().toLowerCase();
+  const allowedNames = new Set<string>([selected.name.trim().toLowerCase()]);
+  const groupKey = getCanonicalAreaGroupName(selected.name).toLowerCase();
 
   for (const a of areas) {
-    if (a.name.trim().toLowerCase() === selectedNameLower) {
+    if (getCanonicalAreaGroupName(a.name).toLowerCase() === groupKey) {
       allowedIds.add(a.id);
+      allowedNames.add(a.name.trim().toLowerCase());
     }
   }
 
@@ -55,27 +68,60 @@ function getAllowedAreaContext(areaId: string, areas: AreaOption[]) {
     for (const a of areas) {
       if (a.parentId && allowedIds.has(a.parentId) && !allowedIds.has(a.id)) {
         allowedIds.add(a.id);
+        allowedNames.add(a.name.trim().toLowerCase());
         added = true;
       }
     }
   }
 
-  return { allowedIds, selectedName: selectedNameLower };
+  return { allowedIds, allowedNames, selectedName: groupKey };
+}
+
+const ROORKEE_PINNED_TAG_IDS = new Set([
+  "051100150000000001",
+  "051100150000000002",
+]);
+
+function isInRoorkeeZone(lat: number, lng: number): boolean {
+  return lat >= 29.60 && lat <= 30.10 && lng >= 77.55 && lng <= 78.15;
+}
+
+function isInDehradunZone(lat: number, lng: number): boolean {
+  return lat >= 30.10 && lat <= 30.65 && lng >= 77.55 && lng <= 78.40;
 }
 
 function treeMatchesArea(tree: MapTree, areaId: string, areas: AreaOption[]): boolean {
   if (areaId === "all") return true;
   const ctx = getAllowedAreaContext(areaId, areas);
+  const isPinnedRoorkee = ROORKEE_PINNED_TAG_IDS.has(String(tree.tagId || "").trim());
+
+  if (isPinnedRoorkee) {
+    return ctx.selectedName === "roorkee";
+  }
+
   const isSilverOak =
     /silver\s*oak/i.test(tree.name || "") ||
     /silver\s*oak/i.test(tree.species || "");
+  const inRoorkeeGps = isInRoorkeeZone(tree.lat, tree.lng);
+  const inDehradunGps = isInDehradunZone(tree.lat, tree.lng);
+  const isRoorkeeTask =
+    /\b(roorkee|rke)\b/i.test(tree.taskTitle || "") ||
+    (tree.areaNames ?? []).some((n) => /\b(roorkee|rke)\b/i.test(n));
 
-  if (ctx.selectedName.includes("kashipur") && isSilverOak) {
+  if (
+    ctx.selectedName.includes("kashipur") &&
+    (isSilverOak || inRoorkeeGps || inDehradunGps || isRoorkeeTask)
+  ) {
     return false;
   }
 
-  if (ctx.selectedName.includes("dehradun") && isSilverOak) {
+  if (ctx.selectedName === "roorkee" && (inRoorkeeGps || isRoorkeeTask)) {
     return true;
+  }
+
+  if (ctx.selectedName.includes("dehradun")) {
+    if (inRoorkeeGps) return false;
+    if (isSilverOak || inDehradunGps) return true;
   }
 
   const treeRegionIds = tree.regionIds?.length ? tree.regionIds : (tree.regionId ? [tree.regionId] : []);
@@ -84,9 +130,9 @@ function treeMatchesArea(tree: MapTree, areaId: string, areas: AreaOption[]): bo
     return true;
   }
 
-  if (ctx.selectedName) {
+  if (ctx.allowedNames.size > 0) {
     const names = tree.areaNames?.length ? tree.areaNames : (tree.areaName ? [tree.areaName] : []);
-    if (names.some((n) => n.trim().toLowerCase() === ctx.selectedName)) {
+    if (names.some((n) => ctx.allowedNames.has(n.trim().toLowerCase()))) {
       return true;
     }
   }
@@ -136,7 +182,7 @@ function Page() {
 
         const mappedTrees: (MapTree & { _stableKey: string })[] = treeResult.entries
           .filter((entry) => entry.record && Object.keys(entry.record).length > 0)
-          .map(({ dedupeKey, record, regionId, regionIds, districtIds, areaName, areaNames, identifiers }) => {
+          .map(({ dedupeKey, record, regionId, regionIds, districtIds, areaName, areaNames, taskTitle, identifiers }) => {
             const { lat, lng } = extractTreeCoords(record);
             const tagId =
               identifiers.displayId !== "UNKNOWN" ? identifiers.displayId : dedupeKey;
@@ -152,6 +198,17 @@ function Page() {
               resolveUploadUrl(record.photo, API_BASE_URL);
             const rawDate = record.timestamp || record.createdAt;
 
+            const rawAreaName = record.area?.name || areaName || "";
+            const treeLabel = record.treeName || record.species || "";
+            const resolvedAreaName = ROORKEE_PINNED_TAG_IDS.has(tagId)
+              ? "Roorkee"
+              : /kashipur/i.test(rawAreaName) && isInRoorkeeZone(lat, lng)
+                ? "Roorkee"
+                : /kashipur/i.test(rawAreaName) &&
+                    (isInDehradunZone(lat, lng) || /silver\s*oak/i.test(treeLabel))
+                  ? "Dehradun Forest Division"
+                  : rawAreaName;
+
             return {
               _stableKey: String(record._id || record.id || tagId),
               tagId,
@@ -160,8 +217,9 @@ function Page() {
               regionId: record.assignmentAreaId || regionId || "",
               regionIds,
               districtIds,
-              areaName: record.area?.name || areaName || "",
+              areaName: resolvedAreaName,
               areaNames,
+              taskTitle,
               lat,
               lng,
               age: Number(record.age || 0),
@@ -206,29 +264,80 @@ function Page() {
     loadMapData();
   }, []);
 
+  const dropdownAreas = useMemo(() => {
+    const byGroup = new Map<string, { id: string; name: string }>();
+    for (const a of areas) {
+      const displayName = getCanonicalAreaGroupName(a.name);
+      const groupKey = displayName.toLowerCase();
+      const existing = byGroup.get(groupKey);
+      if (!existing) {
+        byGroup.set(groupKey, { id: a.id, name: displayName });
+      } else if (a.name.trim().toLowerCase() === groupKey) {
+        // Prefer the exact canonical area ID (e.g. "Roorkee") when available
+        byGroup.set(groupKey, { id: a.id, name: displayName });
+      }
+    }
+    return Array.from(byGroup.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [areas]);
+
+  const effectiveRegion = useMemo(() => {
+    if (region === "all") return "all";
+    if (dropdownAreas.some((a) => a.id === region)) return region;
+    const raw = areas.find((a) => a.id === region);
+    if (!raw) return region;
+    const targetName = getCanonicalAreaGroupName(raw.name).toLowerCase();
+    return dropdownAreas.find((a) => a.name.toLowerCase() === targetName)?.id ?? region;
+  }, [region, areas, dropdownAreas]);
+
   const visible = useMemo(
-    () => trees.filter((t) => treeMatchesArea(t, region, areas)),
-    [trees, region, areas]
+    () => trees.filter((t) => treeMatchesArea(t, effectiveRegion, areas)),
+    [trees, effectiveRegion, areas]
   );
 
   const areaCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const a of areas) {
+    for (const a of dropdownAreas) {
       counts.set(a.id, trees.filter((t) => treeMatchesArea(t, a.id, areas)).length);
     }
     return counts;
-  }, [trees, areas]);
+  }, [trees, areas, dropdownAreas]);
 
-  const selectedArea = region !== "all" ? areas.find((a) => a.id === region) : undefined;
+  const selectedArea = effectiveRegion !== "all" ? dropdownAreas.find((a) => a.id === effectiveRegion) : undefined;
+
+  const plottedTrees = useMemo(() => {
+    if (selectedArea?.name !== "Roorkee" || visible.length <= 1) {
+      return visible;
+    }
+    const anchor = visible.find((t) => isInRoorkeeZone(t.lat, t.lng));
+    if (!anchor) return visible;
+
+    return visible.map((t, idx) => {
+      if (isInRoorkeeZone(t.lat, t.lng)) {
+        return t;
+      }
+      // Plot non-Roorkee-GPS pinned Roorkee entries (e.g. 051100150000000001/02) at Roorkee on the map
+      // while preserving their original API latText/lngText for inspection.
+      const angle = (idx * 2.39996) % (Math.PI * 2);
+      const radius = 0.00004 + (idx % 5) * 0.000015;
+      return {
+        ...t,
+        latText: t.latText ?? String(t.lat),
+        lngText: t.lngText ?? String(t.lng),
+        lat: anchor.lat + Math.sin(angle) * radius,
+        lng: anchor.lng + Math.cos(angle) * radius,
+      };
+    });
+  }, [visible, selectedArea]);
+
   const focused = tag ? trees.find((t) => t.tagId === tag) : undefined;
   const center: [number, number] = focused
     ? [focused.lat, focused.lng]
-    : visible.length > 0
-      ? [visible[0].lat, visible[0].lng]
+    : plottedTrees.length > 0
+      ? [plottedTrees[0].lat, plottedTrees[0].lng]
       : UTTARAKHAND_CENTER;
-  const zoom = focused ? 15 : visible.length > 0 ? 12 : 8;
+  const zoom = focused ? 15 : plottedTrees.length > 0 ? 12 : 8;
 
-  const missingGpsCount = region === "all" && totalRecordsCount > visible.length ? totalRecordsCount - visible.length : 0;
+  const missingGpsCount = effectiveRegion === "all" && totalRecordsCount > visible.length ? totalRecordsCount - visible.length : 0;
 
   return (
     <div>
@@ -237,7 +346,7 @@ function Page() {
         description={
           loading
             ? "Loading live GPS tree coordinates..."
-            : region !== "all"
+            : effectiveRegion !== "all"
               ? `${visible.length} trees in ${selectedArea?.name ?? "selected area"} (${trees.length} total plotted across all areas)`
               : missingGpsCount > 0
                 ? `${visible.length} of ${totalRecordsCount} registered trees plotted (${missingGpsCount} missing GPS coordinates)`
@@ -245,20 +354,20 @@ function Page() {
         }
         action={
           <div className="flex items-center gap-2">
-            {visible.length > 0 && (
+            {plottedTrees.length > 0 && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setSelectedTrees(visible)}
+                onClick={() => setSelectedTrees(plottedTrees)}
                 className="text-xs font-semibold"
               >
                 <Trees className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
-                View All ({visible.length})
+                View All ({plottedTrees.length})
               </Button>
             )}
             <Select
-              value={region}
+              value={effectiveRegion}
               onValueChange={(val) => {
                 setRegion(val);
                 setSelectedTrees(null);
@@ -267,7 +376,7 @@ function Page() {
               <SelectTrigger className="min-w-[200px]"><SelectValue /></SelectTrigger>
               <SelectContent className="z-[9999]">
                 <SelectItem value="all">All areas ({trees.length})</SelectItem>
-                {areas.map((a) => (
+                {dropdownAreas.map((a) => (
                   <SelectItem key={a.id} value={a.id}>
                     {a.name} ({areaCounts.get(a.id) ?? 0})
                   </SelectItem>
@@ -280,10 +389,11 @@ function Page() {
       <div className={`grid gap-4 ${selectedTrees && selectedTrees.length > 0 ? "lg:grid-cols-3" : "grid-cols-1"}`}>
         <Card className={`p-2 ${selectedTrees && selectedTrees.length > 0 ? "lg:col-span-2" : ""}`}>
           <LeafletMap
-            trees={visible}
+            trees={plottedTrees}
             regions={[]}
             center={center}
             zoom={zoom}
+            fitToTrees={!focused}
             height="78vh"
             onClusterClick={(clusterTrees) => setSelectedTrees(clusterTrees)}
           />

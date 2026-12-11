@@ -307,7 +307,7 @@ function RegisteredTreesPage() {
             </TableBody>
           </Table>
         </div>
-        
+
         {/* Pagination Controls */}
         {/* Premium Pagination Controls */}
         {records.length > 0 && (
@@ -398,7 +398,7 @@ function RegisteredTreesPage() {
                     <Input id="species" value={editingRecord.species || ""} onChange={(e) => setEditingRecord({ ...editingRecord, species: e.target.value })} />
                   </div>
                 </div>
-                
+
                 <div className="grid grid-cols-3 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="height">Height (m)</Label>
