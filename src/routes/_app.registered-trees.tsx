@@ -1,5 +1,6 @@
 import { resolveUploadUrl } from "@/lib/upload-url";
 import { spreadDuplicateCoordinates } from "@/lib/gps-display";
+import { extractTreeCoords, fetchAllTreeEntries } from "@/lib/tree-records";
 import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
@@ -49,107 +50,57 @@ function RegisteredTreesPage() {
     const fetchTreeRecords = async () => {
       setLoading(true);
       try {
-        // 1. Fetch tasks to get all aadhar numbers
-        const tasksRes = await fetch(`${API_BASE_URL}/api/admin/tasks`, {
-          method: "GET",
-          headers: {
-            "Authorization": `Bearer ${getAuthToken()}`,
-            "Content-Type": "application/json",
-          },
-        });
+        const { entries } = await fetchAllTreeEntries(getAuthToken());
 
-        if (tasksRes.ok) {
-          const tasksData = await tasksRes.json();
-          const rawTasks = tasksData?.tasks || tasksData?.data || (Array.isArray(tasksData) ? tasksData : []);
+        const mapRecord = (record: any, displayId: string) => {
+          const coords = extractTreeCoords(record);
+          const photoUrl = resolveUploadUrl(record.photos?.find((photo: any) => photo.category === "FULL_PHOTO"), API_BASE_URL)
+            || resolveUploadUrl(record.photos?.[0], API_BASE_URL)
+            || resolveUploadUrl(record.photo, API_BASE_URL);
 
-          let allAadharNumbers: string[] = [];
-          rawTasks.forEach((task: any) => {
-            if (task.treeRecords && Array.isArray(task.treeRecords)) {
-              task.treeRecords.forEach((record: any) => {
-                if (record.aadharNumber) {
-                  allAadharNumbers.push(record.aadharNumber);
-                } else if (record.tagId) {
-                  allAadharNumbers.push(record.tagId); // fallback
-                }
-              });
-            }
-          });
-
-          // Remove duplicates and limit to a reasonable number if needed
-          allAadharNumbers = [...new Set(allAadharNumbers)];
-
-          // 2. Fetch individual tree details for each aadhar number
-          const treePromises = allAadharNumbers.map(async (aadhar) => {
-            try {
-              const res = await fetch(`${API_BASE_URL}/api/trees/scan?aadharNumber=${aadhar}`, {
-                method: "GET",
-                headers: {
-                  "Authorization": `Bearer ${getAuthToken()}`,
-                  "Content-Type": "application/json",
-                },
-              });
-              if (res.ok) {
-                const data = await res.json();
-                const tree = data?.data || data;
-                // Ensure we return the tree object even if it's in an array
-                return Array.isArray(tree) ? tree[0] : tree;
-              }
-            } catch (err) {
-              console.error(`Error fetching tree ${aadhar}:`, err);
-            }
-            return null;
-          });
-
-          const fetchedTrees = await Promise.all(treePromises);
-          const validTrees = fetchedTrees.filter(t => t != null && Object.keys(t).length > 0);
-
-          const mapRecord = (record: any, index: number) => {
-            const hasCoords = record.gpsLocation?.coordinates && Array.isArray(record.gpsLocation.coordinates);
-            const photoUrl = resolveUploadUrl(record.photos?.find((photo: any) => photo.category === "FULL_PHOTO"), API_BASE_URL)
-              || resolveUploadUrl(record.photos?.[0], API_BASE_URL)
-              || resolveUploadUrl(record.photo, API_BASE_URL);
-
-            return {
-              uin: record.aadharNumber || record.tagId || record.uin || "UNKNOWN-UIN",
-              id: record._id || record.id || "UNKNOWN-ID",
-              treeName: record.treeName || record.species || "Unknown Tree",
-              species: record.species || record.treeName || "Unknown Species",
-              height: record.height || record.estimatedHeight || "0",
-              diameter: record.girth || record.diameter || record.estimatedGirth || "0",
-              health: record.condition || record.health || "HEALTHY",
-              lat: hasCoords ? record.gpsLocation.coordinates[1] : (record.lat || record.latitude || "0"),
-              lng: hasCoords ? record.gpsLocation.coordinates[0] : (record.lng || record.longitude || "0"),
-              timestamp: record.timestamp || record.createdAt ? new Date(record.timestamp || record.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : "Unknown Time",
-              rawDate: record.timestamp || record.createdAt ? new Date(record.timestamp || record.createdAt).getTime() : 0,
-              photo: { url: photoUrl },
-              photos: record.photos || [],
-            };
+          return {
+            uin: displayId !== "UNKNOWN" ? displayId : "UNKNOWN-UIN",
+            id: record._id || record.id || "UNKNOWN-ID",
+            treeName: record.treeName || record.species || "Unknown Tree",
+            species: record.species || record.treeName || "Unknown Species",
+            height: record.height || record.estimatedHeight || "0",
+            diameter: record.girth || record.diameter || record.estimatedGirth || "0",
+            health: record.condition || record.treeHealth || record.health || "HEALTHY",
+            lat: coords.lat !== 0 || coords.lng !== 0 ? coords.lat : "0",
+            lng: coords.lat !== 0 || coords.lng !== 0 ? coords.lng : "0",
+            timestamp: record.timestamp || record.createdAt ? new Date(record.timestamp || record.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : "Unknown Time",
+            rawDate: record.timestamp || record.createdAt ? new Date(record.timestamp || record.createdAt).getTime() : 0,
+            photo: { url: photoUrl },
+            photos: record.photos || [],
           };
+        };
 
-          const rawMapped = validTrees.map((r: any, idx: number) => mapRecord(r, idx));
-          const resolvedCoords = spreadDuplicateCoordinates(
-            rawMapped.map((r: any, idx: number) => ({
-              key: String(
-                r.id !== "UNKNOWN-ID" ? r.id : r.uin !== "UNKNOWN-UIN" ? r.uin : `row-${idx}`,
-              ),
-              lat: r.lat,
-              lng: r.lng,
-            })),
-          );
-          const allTreeRecords = rawMapped.map((r: any, idx: number) => ({
-            ...r,
-            lat: resolvedCoords[idx]?.latText ?? r.lat,
-            lng: resolvedCoords[idx]?.lngText ?? r.lng,
-          }));
+        const rawMapped = entries
+          .filter((e) => e.record && Object.keys(e.record).length > 0)
+          .map((e) => mapRecord(e.record, e.identifiers.displayId));
 
-          if (allTreeRecords.length > 0) {
-            // Sort by descending rawDate so newest registrations appear on top
-            allTreeRecords.sort((a, b) => b.rawDate - a.rawDate);
+        const resolvedCoords = spreadDuplicateCoordinates(
+          rawMapped.map((r: any, idx: number) => ({
+            key: String(
+              r.id !== "UNKNOWN-ID" ? r.id : r.uin !== "UNKNOWN-UIN" ? r.uin : `row-${idx}`,
+            ),
+            lat: r.lat,
+            lng: r.lng,
+          })),
+        );
+        const allTreeRecords = rawMapped.map((r: any, idx: number) => ({
+          ...r,
+          lat: resolvedCoords[idx]?.latText ?? r.lat,
+          lng: resolvedCoords[idx]?.lngText ?? r.lng,
+        }));
 
-            setRecords(allTreeRecords);
-          } else {
-            setRecords([]);
-          }
+        if (allTreeRecords.length > 0) {
+          // Sort by descending rawDate so newest registrations appear on top
+          allTreeRecords.sort((a, b) => b.rawDate - a.rawDate);
+
+          setRecords(allTreeRecords);
+        } else {
+          setRecords([]);
         }
       } catch (err) {
         console.error("Error fetching tree records:", err);

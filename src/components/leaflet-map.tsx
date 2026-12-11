@@ -4,6 +4,9 @@ import type { Tree, Region } from "@/lib/mock/data";
 export interface MapTree extends Tree {
   photoUrl?: string;
   areaName?: string;
+  areaNames?: string[];
+  regionIds?: string[];
+  districtIds?: string[];
   healthLabel?: string;
   scannedAt?: string;
   latText?: string;
