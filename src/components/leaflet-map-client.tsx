@@ -52,7 +52,7 @@ function FlyTo({
     if (fitToTrees && trees.length > 0) {
       const bounds = L.latLngBounds(trees.map((t) => [t.lat, t.lng] as [number, number]));
       if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 11 });
         return;
       }
     }

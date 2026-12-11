@@ -23,7 +23,7 @@ function InspectTaskPage() {
   const [taskData, setTaskData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-
+  console.log(taskData, "taskData88888888")
   const getAuthToken = () => {
     try {
       const sessionToken = JSON.parse(localStorage.getItem("tts.session") || "{}")?.token;

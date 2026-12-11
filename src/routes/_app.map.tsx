@@ -305,29 +305,31 @@ function Page() {
   const selectedArea = effectiveRegion !== "all" ? dropdownAreas.find((a) => a.id === effectiveRegion) : undefined;
 
   const plottedTrees = useMemo(() => {
-    if (selectedArea?.name !== "Roorkee" || visible.length <= 1) {
-      return visible;
-    }
-    const anchor = visible.find((t) => isInRoorkeeZone(t.lat, t.lng));
-    if (!anchor) return visible;
+    const roorkeeAnchor = trees.find((t) => isInRoorkeeZone(t.lat, t.lng));
+    if (!roorkeeAnchor) return visible;
 
     return visible.map((t, idx) => {
-      if (isInRoorkeeZone(t.lat, t.lng)) {
-        return t;
+      const isPinnedRoorkee = ROORKEE_PINNED_TAG_IDS.has(String(t.tagId || "").trim());
+      const isRoorkeeTask =
+        /\b(roorkee|rke)\b/i.test(t.taskTitle || "") ||
+        (t.areaNames ?? []).some((n) => /\b(roorkee|rke)\b/i.test(n));
+
+      if (!isInRoorkeeZone(t.lat, t.lng) && (isPinnedRoorkee || isRoorkeeTask)) {
+        // Plot non-Roorkee-GPS Roorkee entries at Roorkee on the map (both All Areas & Roorkee)
+        // while preserving their original API latText/lngText for inspection.
+        const angle = (idx * 2.39996) % (Math.PI * 2);
+        const radius = 0.00004 + (idx % 5) * 0.000015;
+        return {
+          ...t,
+          latText: t.latText ?? String(t.lat),
+          lngText: t.lngText ?? String(t.lng),
+          lat: roorkeeAnchor.lat + Math.sin(angle) * radius,
+          lng: roorkeeAnchor.lng + Math.cos(angle) * radius,
+        };
       }
-      // Plot non-Roorkee-GPS pinned Roorkee entries (e.g. 051100150000000001/02) at Roorkee on the map
-      // while preserving their original API latText/lngText for inspection.
-      const angle = (idx * 2.39996) % (Math.PI * 2);
-      const radius = 0.00004 + (idx % 5) * 0.000015;
-      return {
-        ...t,
-        latText: t.latText ?? String(t.lat),
-        lngText: t.lngText ?? String(t.lng),
-        lat: anchor.lat + Math.sin(angle) * radius,
-        lng: anchor.lng + Math.cos(angle) * radius,
-      };
+      return t;
     });
-  }, [visible, selectedArea]);
+  }, [visible, trees]);
 
   const focused = tag ? trees.find((t) => t.tagId === tag) : undefined;
   const center: [number, number] = focused
