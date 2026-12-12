@@ -2,7 +2,7 @@ import { MapContainer, TileLayer, Marker, Popup, Polygon, LayersControl, useMap,
 import L from "leaflet";
 import type { Region } from "@/lib/mock/data";
 import type { MapTree } from "./leaflet-map";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const mk = (color: string) =>
   new L.DivIcon({
@@ -48,17 +48,36 @@ function FlyTo({
   fitToTrees?: boolean;
 }) {
   const map = useMap();
+  const lastViewKeyRef = useRef<string>("");
+
+  const viewKey = fitToTrees
+    ? `fit:${trees.map((t) => `${t.tagId}:${t.lat.toFixed(4)},${t.lng.toFixed(4)}`).join("|")}`
+    : `center:${center?.[0] ?? ""},${center?.[1] ?? ""},${zoom ?? ""}`;
+
   useEffect(() => {
+    if (viewKey === lastViewKeyRef.current) return;
     if (fitToTrees && trees.length > 0) {
       const bounds = L.latLngBounds(trees.map((t) => [t.lat, t.lng] as [number, number]));
       if (bounds.isValid()) {
+        lastViewKeyRef.current = viewKey;
         map.fitBounds(bounds, { padding: [50, 50], maxZoom: 11 });
         return;
       }
     }
-    if (center) map.flyTo(center, zoom ?? map.getZoom(), { duration: 0.6 });
-  }, [center, zoom, trees, fitToTrees, map]);
+    if (center) {
+      lastViewKeyRef.current = viewKey;
+      map.flyTo(center, zoom ?? map.getZoom(), { duration: 0.6 });
+    }
+  }, [viewKey, center, zoom, trees, fitToTrees, map]);
   return null;
+}
+
+const UNCLUSTER_ZOOM = 14;
+
+interface RenderedMarkerNode {
+  key: string;
+  position: [number, number];
+  group: MapTree[];
 }
 
 function ClusteredTreeMarkers({
@@ -77,9 +96,63 @@ function ClusteredTreeMarkers({
     zoomend: () => setZoomLevel(map.getZoom()),
   });
 
-  // Group markers that fall within 40px of each other at the current map zoom
-  const clusters = useMemo(() => {
-    const pixelRadius = 40;
+  const nodes = useMemo<RenderedMarkerNode[]>(() => {
+    // At zoom >= UNCLUSTER_ZOOM, split every tree into its own individual dot
+    // and spiderfy closely-overlapping dots so all dots are clearly visible.
+    if (zoomLevel >= UNCLUSTER_ZOOM) {
+      const overlapRadius = 20;
+      const buckets: { anchor: L.Point; items: MapTree[] }[] = [];
+
+      trees.forEach((t) => {
+        const pt = map.project([t.lat, t.lng], zoomLevel);
+        const match = buckets.find(
+          (b) => Math.hypot(b.anchor.x - pt.x, b.anchor.y - pt.y) <= overlapRadius,
+        );
+        if (match) {
+          match.items.push(t);
+        } else {
+          buckets.push({ anchor: pt, items: [t] });
+        }
+      });
+
+      const out: RenderedMarkerNode[] = [];
+      buckets.forEach((bucket) => {
+        if (bucket.items.length === 1) {
+          const item = bucket.items[0];
+          out.push({
+            key: `dot-${item.tagId}-${item.lat},${item.lng}`,
+            position: [item.lat, item.lng],
+            group: [item],
+          });
+          return;
+        }
+
+        const avgLat =
+          bucket.items.reduce((s, item) => s + item.lat, 0) / bucket.items.length;
+        const avgLng =
+          bucket.items.reduce((s, item) => s + item.lng, 0) / bucket.items.length;
+        const centerPt = map.project([avgLat, avgLng], zoomLevel);
+
+        bucket.items.forEach((item, idx) => {
+          const angle = idx * 2.399963229728653;
+          const radiusPx = 18 + 11 * Math.sqrt(idx);
+          const shiftedPt = L.point(
+            centerPt.x + Math.cos(angle) * radiusPx,
+            centerPt.y + Math.sin(angle) * radiusPx,
+          );
+          const latLng = map.unproject(shiftedPt, zoomLevel);
+          out.push({
+            key: `dot-${item.tagId}-${idx}`,
+            position: [latLng.lat, latLng.lng],
+            group: [item],
+          });
+        });
+      });
+
+      return out;
+    }
+
+    const pixelRadius = zoomLevel >= 12 ? 22 : 40;
     const groups: { anchor: L.Point; items: MapTree[] }[] = [];
 
     trees.forEach((t) => {
@@ -94,22 +167,28 @@ function ClusteredTreeMarkers({
       }
     });
 
-    return groups.map((g) => g.items);
+    return groups.map((g) => {
+      const avgLat = g.items.reduce((sum, item) => sum + item.lat, 0) / g.items.length;
+      const avgLng = g.items.reduce((sum, item) => sum + item.lng, 0) / g.items.length;
+      return {
+        key: g.items.map((item, i) => `${item.tagId}-${i}`).join("|"),
+        position: [avgLat, avgLng] as [number, number],
+        group: g.items,
+      };
+    });
   }, [trees, map, zoomLevel]);
 
   return (
     <>
-      {clusters.map((group) => {
+      {nodes.map(({ key, position, group }) => {
         const first = group[0];
-        const avgLat = group.reduce((sum, item) => sum + item.lat, 0) / group.length;
-        const avgLng = group.reduce((sum, item) => sum + item.lng, 0) / group.length;
         const isCluster = group.length > 1;
         const markerIcon = isCluster ? mkCluster(group.length, clusterColor(group)) : iconFor(first);
 
         return (
           <Marker
-            key={group.map((g, i) => `${g.tagId}-${i}`).join("|")}
-            position={[avgLat, avgLng]}
+            key={key}
+            position={position}
             icon={markerIcon}
             eventHandlers={{
               click: () => {
@@ -121,8 +200,26 @@ function ClusteredTreeMarkers({
             <Popup maxWidth={320}>
               {isCluster ? (
                 <div style={{ minWidth: 230, maxWidth: 290 }}>
-                  <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6, color: "#065f46" }}>
-                    {group.length} Scanned Trees at this Location
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13, color: "#065f46" }}>
+                      {group.length} Scanned Trees
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => map.setView(position, 15, { animate: true })}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: "#047857",
+                        background: "#ecfdf5",
+                        border: "1px solid #a7f3d0",
+                        borderRadius: 6,
+                        padding: "3px 8px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Separate Dots
+                    </button>
                   </div>
                   <div style={{ maxHeight: 210, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
                     {group.map((t, idx) => (
@@ -190,16 +287,16 @@ export function MapClient({
 }) {
   return (
     <div className="overflow-hidden rounded-xl border" style={{ height }}>
-      <MapContainer center={center} zoom={zoom} style={{ height: "100%", width: "100%" }} scrollWheelZoom>
+      <MapContainer center={center} zoom={zoom} maxZoom={19} style={{ height: "100%", width: "100%" }} scrollWheelZoom>
         <LayersControl position="topright">
           <LayersControl.BaseLayer checked name="Streets">
-            <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+            <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} maxNativeZoom={19} />
           </LayersControl.BaseLayer>
           <LayersControl.BaseLayer name="Satellite">
-            <TileLayer attribution='Tiles &copy; Esri' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
+            <TileLayer attribution='Tiles &copy; Esri' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" maxZoom={19} maxNativeZoom={18} />
           </LayersControl.BaseLayer>
           <LayersControl.BaseLayer name="Terrain">
-            <TileLayer attribution='&copy; OpenTopoMap' url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png" />
+            <TileLayer attribution='&copy; OpenTopoMap' url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png" maxZoom={19} maxNativeZoom={17} />
           </LayersControl.BaseLayer>
         </LayersControl>
         {regions?.map((r) => (

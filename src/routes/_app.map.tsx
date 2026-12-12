@@ -378,11 +378,13 @@ function Page() {
               <SelectTrigger className="min-w-[200px]"><SelectValue /></SelectTrigger>
               <SelectContent className="z-[9999]">
                 <SelectItem value="all">All areas ({trees.length})</SelectItem>
-                {dropdownAreas.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name} ({areaCounts.get(a.id) ?? 0})
-                  </SelectItem>
-                ))}
+                {dropdownAreas
+                  .filter((a) => (areaCounts.get(a.id) ?? 0) > 0 || a.id === effectiveRegion)
+                  .map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name} ({areaCounts.get(a.id) ?? 0})
+                    </SelectItem>
+                  ))}
               </SelectContent>
             </Select>
           </div>
