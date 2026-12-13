@@ -398,6 +398,7 @@ function Page() {
             center={center}
             zoom={zoom}
             fitToTrees={!focused}
+            fitMaxZoom={effectiveRegion === "all" ? 11 : 15}
             height="78vh"
             onClusterClick={(clusterTrees) => setSelectedTrees(clusterTrees)}
           />

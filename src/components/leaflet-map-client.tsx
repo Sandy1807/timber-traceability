@@ -41,17 +41,19 @@ function FlyTo({
   zoom,
   trees,
   fitToTrees,
+  fitMaxZoom = 11,
 }: {
   center?: [number, number];
   zoom?: number;
   trees: MapTree[];
   fitToTrees?: boolean;
+  fitMaxZoom?: number;
 }) {
   const map = useMap();
   const lastViewKeyRef = useRef<string>("");
 
   const viewKey = fitToTrees
-    ? `fit:${trees.map((t) => `${t.tagId}:${t.lat.toFixed(4)},${t.lng.toFixed(4)}`).join("|")}`
+    ? `fit:${fitMaxZoom}:${trees.map((t) => `${t.tagId}:${t.lat.toFixed(4)},${t.lng.toFixed(4)}`).join("|")}`
     : `center:${center?.[0] ?? ""},${center?.[1] ?? ""},${zoom ?? ""}`;
 
   useEffect(() => {
@@ -60,7 +62,7 @@ function FlyTo({
       const bounds = L.latLngBounds(trees.map((t) => [t.lat, t.lng] as [number, number]));
       if (bounds.isValid()) {
         lastViewKeyRef.current = viewKey;
-        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 11 });
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: fitMaxZoom });
         return;
       }
     }
@@ -68,11 +70,11 @@ function FlyTo({
       lastViewKeyRef.current = viewKey;
       map.flyTo(center, zoom ?? map.getZoom(), { duration: 0.6 });
     }
-  }, [viewKey, center, zoom, trees, fitToTrees, map]);
+  }, [viewKey, center, zoom, trees, fitToTrees, fitMaxZoom, map]);
   return null;
 }
 
-const UNCLUSTER_ZOOM = 14;
+const UNCLUSTER_ZOOM = 13;
 
 interface RenderedMarkerNode {
   key: string;
@@ -273,6 +275,7 @@ export function MapClient({
   center = [21.5, 80.0],
   zoom = 5,
   fitToTrees = false,
+  fitMaxZoom = 11,
   onMarker,
   onClusterClick,
 }: {
@@ -282,6 +285,7 @@ export function MapClient({
   center?: [number, number];
   zoom?: number;
   fitToTrees?: boolean;
+  fitMaxZoom?: number;
   onMarker?: (t: MapTree) => void;
   onClusterClick?: (trees: MapTree[]) => void;
 }) {
@@ -305,7 +309,7 @@ export function MapClient({
           </Polygon>
         ))}
         <ClusteredTreeMarkers trees={trees} onMarker={onMarker} onClusterClick={onClusterClick} />
-        <FlyTo center={center} zoom={zoom} trees={trees} fitToTrees={fitToTrees} />
+        <FlyTo center={center} zoom={zoom} trees={trees} fitToTrees={fitToTrees} fitMaxZoom={fitMaxZoom} />
       </MapContainer>
     </div>
   );

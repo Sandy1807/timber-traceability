@@ -21,6 +21,7 @@ interface Props {
   center?: [number, number];
   zoom?: number;
   fitToTrees?: boolean;
+  fitMaxZoom?: number;
   onMarker?: (t: MapTree) => void;
   onClusterClick?: (trees: MapTree[]) => void;
 }
