@@ -1,4 +1,6 @@
 import { API_BASE_URL } from "@/lib/api-client";
+import { extractTreeCoords, fetchAllTreeEntries } from "@/lib/tree-records";
+import { getCanonicalAreaGroupName, resolveTreeLocationLabels } from "@/lib/tree-location";
 import React, { useState, useEffect } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -163,9 +165,10 @@ function Dashboard() {
     setRefreshing(true);
     const startMs = typeof performance !== "undefined" ? performance.now() : Date.now();
     try {
-      const headers = { "Authorization": `Bearer ${getAuthToken()}` };
+      const token = getAuthToken();
+      const headers = { "Authorization": `Bearer ${token}` };
 
-      const [kpisRes, regionsRes, statusMixRes, trendsRes, uhfFeedRes, areasRes, usersRes] = await Promise.all([
+      const [kpisRes, regionsRes, statusMixRes, trendsRes, uhfFeedRes, areasRes, usersRes, treeEntriesResult] = await Promise.all([
         fetch(`${API_BASE_URL}/api/admin/dashboard/kpis`, { headers }).catch(() => null),
         fetch(`${API_BASE_URL}/api/admin/dashboard/regions`, { headers }).catch(() => null),
         fetch(`${API_BASE_URL}/api/admin/dashboard/status-mix`, { headers }).catch(() => null),
@@ -173,11 +176,12 @@ function Dashboard() {
         fetch(`${API_BASE_URL}/api/admin/dashboard/uhf-feed`, { headers }).catch(() => null),
         fetch(`${API_BASE_URL}/api/locations/assignment-areas`, { headers }).catch(() => null),
         fetch(`${API_BASE_URL}/api/admin/users`, { headers }).catch(() => null),
+        fetchAllTreeEntries(token).catch(() => null),
       ]);
 
       const endMs = typeof performance !== "undefined" ? performance.now() : Date.now();
       const anyOk = Boolean(
-        kpisRes?.ok || regionsRes?.ok || statusMixRes?.ok || trendsRes?.ok || uhfFeedRes?.ok || areasRes?.ok || usersRes?.ok
+        kpisRes?.ok || regionsRes?.ok || statusMixRes?.ok || trendsRes?.ok || uhfFeedRes?.ok || areasRes?.ok || usersRes?.ok || treeEntriesResult
       );
       setApiOnline(anyOk);
       setApiLatencyMs(anyOk ? Math.max(1, Math.round(endMs - startMs)) : null);
@@ -206,22 +210,70 @@ function Dashboard() {
       const areasList = Array.isArray(areasData) ? areasData : (Array.isArray(areasData?.data) ? areasData.data : null);
       const regionsList = Array.isArray(regionsData) ? regionsData : (Array.isArray(regionsData?.data) ? regionsData.data : null);
 
+      const areaNameById = new Map<string, string>();
+      if (areasList) {
+        for (const a of areasList) {
+          if (a?.id && a?.name) areaNameById.set(a.id, a.name);
+        }
+      }
+
+      const validTreeEntries = treeEntriesResult
+        ? treeEntriesResult.entries.filter((e) => e.record && Object.keys(e.record).length > 0)
+        : null;
+      const registeredTreesCount = validTreeEntries ? validTreeEntries.length : null;
+
+      let activeRegionsCount: number | null = null;
+      if (validTreeEntries) {
+        const regionNames = new Set<string>();
+        for (const e of validTreeEntries) {
+          const coords = extractTreeCoords(e.record);
+          const rawAreaName =
+            e.areaName ||
+            areaNameById.get(e.regionId) ||
+            e.regionIds.map((id) => areaNameById.get(id)).find(Boolean) ||
+            e.record?.region ||
+            "";
+          const { regionName } = resolveTreeLocationLabels({
+            tagId: e.identifiers.displayId,
+            lat: coords.lat,
+            lng: coords.lng,
+            treeName: e.record?.treeName,
+            species: e.record?.species,
+            taskTitle: e.taskTitle,
+            areaNames: e.areaNames,
+            regionName: rawAreaName,
+          });
+          const canonical = getCanonicalAreaGroupName(regionName).toLowerCase();
+          if (canonical) regionNames.add(canonical);
+        }
+        activeRegionsCount = regionNames.size;
+      }
+
       setDashboardData(prev => {
         const newData = { ...prev };
 
         if (kpisData) {
-          newData.totalTrees = kpisData.totalTrees ?? prev.totalTrees;
-          newData.totalRegions = kpisData.totalRegions ?? (areasList ? areasList.length : (regionsList ? regionsList.length : prev.totalRegions));
+          newData.totalTrees = registeredTreesCount ?? kpisData.totalTrees ?? prev.totalTrees;
+          newData.totalRegions = activeRegionsCount ?? kpisData.totalRegions ?? (areasList ? areasList.length : (regionsList ? regionsList.length : prev.totalRegions));
           newData.activeTags = kpisData.activeTags ?? prev.activeTags;
           newData.pendingInspections = kpisData.pendingInspections ?? prev.pendingInspections;
-        } else if (areasList) {
-          newData.totalRegions = areasList.length;
-        } else if (regionsList) {
-          newData.totalRegions = regionsList.length;
+        } else {
+          if (registeredTreesCount !== null) {
+            newData.totalTrees = registeredTreesCount;
+          }
+          if (activeRegionsCount !== null) {
+            newData.totalRegions = activeRegionsCount;
+          } else if (areasList) {
+            newData.totalRegions = areasList.length;
+          } else if (regionsList) {
+            newData.totalRegions = regionsList.length;
+          }
         }
 
         if (regionsList) {
-          newData.byRegion = regionsList;
+          newData.byRegion = regionsList.filter(
+            (r: any) => Number(r?.trees ?? r?.count ?? r?.totalTrees ?? 0) > 0,
+          );
         }
 
         if (statusMixData && Array.isArray(statusMixData)) {

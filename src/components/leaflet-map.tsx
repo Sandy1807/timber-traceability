@@ -1,13 +1,28 @@
 import { useEffect, useState } from "react";
 import type { Tree, Region } from "@/lib/mock/data";
 
+export interface MapTreePhoto {
+  url: string;
+  category?: string;
+}
+
 export interface MapTree extends Tree {
+  recordId?: string;
+  aadharNumber?: string;
+  uhid?: string;
+  epc?: string;
   photoUrl?: string;
+  galleryPhotos?: MapTreePhoto[];
+  stateName?: string;
+  districtName?: string;
   areaName?: string;
   areaNames?: string[];
+  locationLabel?: string;
   regionIds?: string[];
   districtIds?: string[];
   taskTitle?: string;
+  scannedBy?: string;
+  notes?: string;
   healthLabel?: string;
   scannedAt?: string;
   latText?: string;
@@ -24,6 +39,7 @@ interface Props {
   fitMaxZoom?: number;
   onMarker?: (t: MapTree) => void;
   onClusterClick?: (trees: MapTree[]) => void;
+  onViewDetails?: (t: MapTree) => void;
 }
 
 export function LeafletMap(props: Props) {

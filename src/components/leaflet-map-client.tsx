@@ -24,6 +24,12 @@ const greenIcon = mk("#22c55e");
 const amberIcon = mk("#f59e0b");
 const brownIcon = mk("#a16207");
 
+function dotIconForGroup(group: MapTree[]) {
+  if (group.some((t) => t.status === "Under Inspection")) return amberIcon;
+  if (group.every((t) => t.status === "Harvested" || t.status === "Archived")) return brownIcon;
+  return greenIcon;
+}
+
 function iconFor(t: MapTree) {
   if (t.status === "Under Inspection") return amberIcon;
   if (t.status === "Harvested" || t.status === "Archived") return brownIcon;
@@ -86,72 +92,47 @@ function ClusteredTreeMarkers({
   trees,
   onMarker,
   onClusterClick,
+  onViewDetails,
 }: {
   trees: MapTree[];
   onMarker?: (t: MapTree) => void;
   onClusterClick?: (trees: MapTree[]) => void;
+  onViewDetails?: (t: MapTree) => void;
 }) {
   const map = useMap();
   const [zoomLevel, setZoomLevel] = useState(() => map.getZoom());
 
   useMapEvents({
+    zoom: () => setZoomLevel(map.getZoom()),
     zoomend: () => setZoomLevel(map.getZoom()),
+    moveend: () => setZoomLevel(map.getZoom()),
   });
 
+  useEffect(() => {
+    setZoomLevel(map.getZoom());
+  }, [map, trees]);
+
   const nodes = useMemo<RenderedMarkerNode[]>(() => {
-    // At zoom >= UNCLUSTER_ZOOM, split every tree into its own individual dot
-    // and spiderfy closely-overlapping dots so all dots are clearly visible.
+    // At zoom >= UNCLUSTER_ZOOM, render dots at their exact GPS coordinates.
+    // Trees sharing identical coordinates stack at that exact point instead of spreading.
     if (zoomLevel >= UNCLUSTER_ZOOM) {
-      const overlapRadius = 20;
-      const buckets: { anchor: L.Point; items: MapTree[] }[] = [];
+      const exactBuckets = new Map<string, MapTree[]>();
 
       trees.forEach((t) => {
-        const pt = map.project([t.lat, t.lng], zoomLevel);
-        const match = buckets.find(
-          (b) => Math.hypot(b.anchor.x - pt.x, b.anchor.y - pt.y) <= overlapRadius,
-        );
-        if (match) {
-          match.items.push(t);
+        const coordKey = `${t.lat.toFixed(7)},${t.lng.toFixed(7)}`;
+        const existing = exactBuckets.get(coordKey);
+        if (existing) {
+          existing.push(t);
         } else {
-          buckets.push({ anchor: pt, items: [t] });
+          exactBuckets.set(coordKey, [t]);
         }
       });
 
-      const out: RenderedMarkerNode[] = [];
-      buckets.forEach((bucket) => {
-        if (bucket.items.length === 1) {
-          const item = bucket.items[0];
-          out.push({
-            key: `dot-${item.tagId}-${item.lat},${item.lng}`,
-            position: [item.lat, item.lng],
-            group: [item],
-          });
-          return;
-        }
-
-        const avgLat =
-          bucket.items.reduce((s, item) => s + item.lat, 0) / bucket.items.length;
-        const avgLng =
-          bucket.items.reduce((s, item) => s + item.lng, 0) / bucket.items.length;
-        const centerPt = map.project([avgLat, avgLng], zoomLevel);
-
-        bucket.items.forEach((item, idx) => {
-          const angle = idx * 2.399963229728653;
-          const radiusPx = 18 + 11 * Math.sqrt(idx);
-          const shiftedPt = L.point(
-            centerPt.x + Math.cos(angle) * radiusPx,
-            centerPt.y + Math.sin(angle) * radiusPx,
-          );
-          const latLng = map.unproject(shiftedPt, zoomLevel);
-          out.push({
-            key: `dot-${item.tagId}-${idx}`,
-            position: [latLng.lat, latLng.lng],
-            group: [item],
-          });
-        });
-      });
-
-      return out;
+      return Array.from(exactBuckets.entries()).map(([coordKey, items]) => ({
+        key: `dot-${coordKey}`,
+        position: [items[0].lat, items[0].lng] as [number, number],
+        group: items,
+      }));
     }
 
     const pixelRadius = zoomLevel >= 12 ? 22 : 40;
@@ -184,8 +165,13 @@ function ClusteredTreeMarkers({
     <>
       {nodes.map(({ key, position, group }) => {
         const first = group[0];
-        const isCluster = group.length > 1;
-        const markerIcon = isCluster ? mkCluster(group.length, clusterColor(group)) : iconFor(first);
+        const hasMultiple = group.length > 1;
+        const showClusterBadge = hasMultiple && zoomLevel < UNCLUSTER_ZOOM;
+        const markerIcon = showClusterBadge
+          ? mkCluster(group.length, clusterColor(group))
+          : hasMultiple
+            ? dotIconForGroup(group)
+            : iconFor(first);
 
         return (
           <Marker
@@ -200,28 +186,30 @@ function ClusteredTreeMarkers({
             }}
           >
             <Popup maxWidth={320}>
-              {isCluster ? (
+              {hasMultiple ? (
                 <div style={{ minWidth: 230, maxWidth: 290 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
                     <div style={{ fontWeight: 700, fontSize: 13, color: "#065f46" }}>
                       {group.length} Scanned Trees
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => map.setView(position, 15, { animate: true })}
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 700,
-                        color: "#047857",
-                        background: "#ecfdf5",
-                        border: "1px solid #a7f3d0",
-                        borderRadius: 6,
-                        padding: "3px 8px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Separate Dots
-                    </button>
+                    {showClusterBadge && (
+                      <button
+                        type="button"
+                        onClick={() => map.setView(position, 15, { animate: true })}
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: "#047857",
+                          background: "#ecfdf5",
+                          border: "1px solid #a7f3d0",
+                          borderRadius: 6,
+                          padding: "3px 8px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Zoom In
+                      </button>
+                    )}
                   </div>
                   <div style={{ maxHeight: 210, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
                     {group.map((t, idx) => (
@@ -245,6 +233,25 @@ function ClusteredTreeMarkers({
                         <div style={{ color: "#64748b", fontSize: 10 }}>
                           {t.latText ?? t.lat.toFixed(6)}, {t.lngText ?? t.lng.toFixed(7)}
                         </div>
+                        {onViewDetails && (
+                          <button
+                            type="button"
+                            onClick={() => onViewDetails(t)}
+                            style={{
+                              marginTop: 5,
+                              fontSize: 10,
+                              fontWeight: 700,
+                              color: "#047857",
+                              background: "#ecfdf5",
+                              border: "1px solid #a7f3d0",
+                              borderRadius: 5,
+                              padding: "2px 7px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            View Details
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -258,6 +265,25 @@ function ClusteredTreeMarkers({
                     {first.latText ?? first.lat.toFixed(6)}, {first.lngText ?? first.lng.toFixed(7)}
                   </div>
                   <div style={{ fontSize: 12 }}>Status: {first.healthLabel || first.status}</div>
+                  {onViewDetails && (
+                    <button
+                      type="button"
+                      onClick={() => onViewDetails(first)}
+                      style={{
+                        marginTop: 6,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: "#047857",
+                        background: "#ecfdf5",
+                        border: "1px solid #a7f3d0",
+                        borderRadius: 6,
+                        padding: "3px 8px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      View Details
+                    </button>
+                  )}
                 </div>
               )}
             </Popup>
@@ -278,6 +304,7 @@ export function MapClient({
   fitMaxZoom = 11,
   onMarker,
   onClusterClick,
+  onViewDetails,
 }: {
   trees: MapTree[];
   regions?: Region[];
@@ -288,9 +315,10 @@ export function MapClient({
   fitMaxZoom?: number;
   onMarker?: (t: MapTree) => void;
   onClusterClick?: (trees: MapTree[]) => void;
+  onViewDetails?: (t: MapTree) => void;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border" style={{ height }}>
+    <div className="relative z-0 isolate overflow-hidden rounded-xl border" style={{ height }}>
       <MapContainer center={center} zoom={zoom} maxZoom={19} style={{ height: "100%", width: "100%" }} scrollWheelZoom>
         <LayersControl position="topright">
           <LayersControl.BaseLayer checked name="Streets">
@@ -308,7 +336,12 @@ export function MapClient({
             <Popup><strong>{r.name}</strong><br />Officer: {r.officer}<br />{r.area} ha</Popup>
           </Polygon>
         ))}
-        <ClusteredTreeMarkers trees={trees} onMarker={onMarker} onClusterClick={onClusterClick} />
+        <ClusteredTreeMarkers
+          trees={trees}
+          onMarker={onMarker}
+          onClusterClick={onClusterClick}
+          onViewDetails={onViewDetails}
+        />
         <FlyTo center={center} zoom={zoom} trees={trees} fitToTrees={fitToTrees} fitMaxZoom={fitMaxZoom} />
       </MapContainer>
     </div>

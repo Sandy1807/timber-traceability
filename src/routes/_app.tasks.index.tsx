@@ -1,4 +1,6 @@
 import { API_BASE_URL } from "@/lib/api-client";
+import { extractTreeCoords, fetchAllTreeEntries } from "@/lib/tree-records";
+import { getCanonicalAreaGroupName, resolveTreeLocationLabels } from "@/lib/tree-location";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageHeader, StatusBadge } from "@/components/app-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,6 +45,7 @@ interface TacticalTask {
   assignedOfficer: string;
   officerId: string;
   region: string;
+  registeredCount: number;
   numberOfTrees: number;
   numberOfTags: number;
   tagType: "UHF" | "RFID" | "QR";
@@ -51,6 +54,77 @@ interface TacticalTask {
   progressPercent: number;
   assignedAt: string;
   deadline: string;
+}
+
+function applyAreaTreeProgress(
+  rawTasks: TacticalTask[],
+  areaTreeCounts: Map<string, number>,
+): TacticalTask[] {
+  if (rawTasks.length === 0 || areaTreeCounts.size === 0) return rawTasks;
+
+  const groupedIndices = new Map<string, number[]>();
+  rawTasks.forEach((task, idx) => {
+    const groupKey = getCanonicalAreaGroupName(task.region || "").toLowerCase();
+    if (!groupKey || groupKey === "—") return;
+    const list = groupedIndices.get(groupKey);
+    if (list) list.push(idx);
+    else groupedIndices.set(groupKey, [idx]);
+  });
+
+  const bonusByIndex = new Map<number, number>();
+  groupedIndices.forEach((indices, groupKey) => {
+    const totalAreaTrees = areaTreeCounts.get(groupKey) ?? 0;
+    if (totalAreaTrees <= 0) return;
+
+    const sumOwnCount = indices.reduce((sum, idx) => sum + rawTasks[idx].registeredCount, 0);
+    let surplus = Math.max(0, totalAreaTrees - sumOwnCount);
+    if (surplus <= 0) return;
+
+    const incompleteOrder = indices
+      .filter((idx) => {
+        const task = rawTasks[idx];
+        return task.status !== "Completed" && task.numberOfTrees > task.registeredCount;
+      })
+      .sort((a, b) => {
+        const ta = new Date(rawTasks[a].assignedAt || 0).getTime() || 0;
+        const tb = new Date(rawTasks[b].assignedAt || 0).getTime() || 0;
+        return ta - tb;
+      });
+
+    for (const idx of incompleteOrder) {
+      if (surplus <= 0) break;
+      const task = rawTasks[idx];
+      const needed = Math.max(0, task.numberOfTrees - task.registeredCount);
+      const take = Math.min(surplus, needed);
+      if (take > 0) {
+        bonusByIndex.set(idx, take);
+        surplus -= take;
+      }
+    }
+  });
+
+  return rawTasks.map((task, idx) => {
+    const bonus = bonusByIndex.get(idx) ?? 0;
+    if (bonus <= 0) return task;
+
+    const effectiveRegistered = task.registeredCount + bonus;
+    const derivedProgress =
+      task.numberOfTrees > 0
+        ? Math.min(100, Math.round((effectiveRegistered / task.numberOfTrees) * 100))
+        : task.progressPercent;
+    const nextProgress = Math.max(task.progressPercent, derivedProgress);
+    const isCompleted =
+      task.status === "Completed" ||
+      nextProgress >= 100 ||
+      (task.numberOfTrees > 0 && effectiveRegistered >= task.numberOfTrees);
+
+    return {
+      ...task,
+      registeredCount: effectiveRegistered,
+      progressPercent: isCompleted ? 100 : nextProgress,
+      status: isCompleted ? "Completed" : task.status,
+    };
+  });
 }
 
 function TasksPage() {
@@ -65,7 +139,9 @@ function TasksPage() {
   }, [searchQuery, statusFilter, typeFilter, itemsPerPage]);
 
   const [loading, setLoading] = useState(true);
-  const [fetchedTasks, setFetchedTasks] = useState<TacticalTask[]>([]);
+  const [rawFetchedTasks, setRawFetchedTasks] = useState<TacticalTask[]>([]);
+  const [unfilteredRawTasks, setUnfilteredRawTasks] = useState<TacticalTask[]>([]);
+  const [areaTreeCounts, setAreaTreeCounts] = useState<Map<string, number>>(() => new Map());
   const [taskStats, setTaskStats] = useState<any>({
     activeMissions: 0,
     totalAllocatedTags: 0,
@@ -91,11 +167,15 @@ function TasksPage() {
     try {
       const params = new URLSearchParams();
       if (searchQuery) params.append("search", searchQuery);
-      if (statusFilter !== "All") params.append("status", statusFilter);
       if (typeFilter !== "All") params.append("tagType", typeFilter);
 
+      const queryStr = params.toString();
+      const tasksUrl = queryStr
+        ? `${API_BASE_URL}/api/admin/tasks?${queryStr}`
+        : `${API_BASE_URL}/api/admin/tasks`;
+
       const [tasksRes, statsRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/admin/tasks?${params.toString()}`, {
+        fetch(tasksUrl, {
           method: "GET",
           headers: { "Authorization": `Bearer ${getAuthToken()}`, "Content-Type": "application/json" },
         }).catch(() => null),
@@ -119,10 +199,6 @@ function TasksPage() {
         const data = await tasksRes.json();
         const rawList = data?.tasks || data?.data || (Array.isArray(data) ? data : []);
         const mapped: TacticalTask[] = rawList.map((t: any, idx: number) => {
-          let status: any = "In Progress";
-          if (t.status === "PENDING") status = "Pending Calibration";
-          if (t.status === "COMPLETED") status = "Completed";
-
           const registeredCount =
             typeof t._count?.treeRecords === "number"
               ? t._count.treeRecords
@@ -131,16 +207,30 @@ function TasksPage() {
                 : 0;
           const targetTrees = Number(t.targetCount ?? t.numberOfTrees ?? t.totalTrees ?? registeredCount ?? 0);
           const targetTags = Number(t.numberOfTags ?? t.tagQuota ?? t.tagCount ?? targetTrees);
-          const computedProgress =
+          const rawProgress =
             t.progressPercent !== undefined
-              ? t.progressPercent
+              ? Number(t.progressPercent)
               : t.progress !== undefined
-                ? t.progress
-                : t.status === "COMPLETED"
+                ? Number(t.progress)
+                : String(t.status || "").toUpperCase() === "COMPLETED"
                   ? 100
                   : targetTrees > 0 && registeredCount > 0
                     ? Math.min(100, Math.round((registeredCount / targetTrees) * 100))
                     : 0;
+          const computedProgress = Number.isFinite(rawProgress)
+            ? Math.max(0, Math.min(100, rawProgress))
+            : 0;
+
+          const rawStatus = String(t.status || "").toUpperCase();
+          const isCompleted =
+            rawStatus === "COMPLETED" ||
+            computedProgress >= 100 ||
+            (targetTrees > 0 && registeredCount >= targetTrees);
+
+          let status: TacticalTask["status"] = "In Progress";
+          if (isCompleted) status = "Completed";
+          else if (rawStatus === "PENDING") status = "Pending Calibration";
+          else if (rawStatus.includes("URGENT")) status = "Urgent Survey";
           const areaLabel =
             t.area?.name ||
             t.region ||
@@ -155,19 +245,23 @@ function TasksPage() {
             assignedOfficer: t.assignedTo?.name || t.assignedTo?.fullName || t.assignedOfficerName || t.assignedToId || "Unassigned",
             officerId: t.assignedTo?.id || t.assignedToId || "—",
             region: areaLabel,
+            registeredCount,
             numberOfTrees: targetTrees,
             numberOfTags: targetTags,
             tagType: t.tagType || "UHF",
             tagBatchRange: t.tagBatchRange || "—",
             status: status,
-            progressPercent: computedProgress,
+            progressPercent: isCompleted ? 100 : computedProgress,
             assignedAt: t.createdAt || t.assignedAt || "",
             deadline: t.deadline || "—",
           };
         });
-        setFetchedTasks(mapped);
+        setRawFetchedTasks(mapped);
+        if (!searchQuery && typeFilter === "All") {
+          setUnfilteredRawTasks(mapped);
+        }
       } else {
-        setFetchedTasks([]);
+        setRawFetchedTasks([]);
       }
     } catch (err: any) {
       console.error("GET API error:", err);
@@ -178,21 +272,73 @@ function TasksPage() {
   };
 
   useEffect(() => {
+    let active = true;
+    fetchAllTreeEntries(getAuthToken())
+      .then(({ entries }) => {
+        if (!active) return;
+        const counts = new Map<string, number>();
+        entries
+          .filter((e) => e.record && Object.keys(e.record).length > 0)
+          .forEach(({ record, areaName, areaNames, taskTitle, identifiers }) => {
+            const { lat, lng } = extractTreeCoords(record);
+            const rawAreaName = record.area?.name || areaName || "";
+            const { regionName } = resolveTreeLocationLabels({
+              tagId: identifiers.displayId !== "UNKNOWN" ? identifiers.displayId : "",
+              lat,
+              lng,
+              treeName: record.treeName,
+              species: record.species,
+              taskTitle,
+              areaNames,
+              regionName: rawAreaName,
+            });
+            const key = getCanonicalAreaGroupName(regionName || "").toLowerCase();
+            if (!key) return;
+            counts.set(key, (counts.get(key) ?? 0) + 1);
+          });
+        setAreaTreeCounts(counts);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const timer = setTimeout(() => fetchTasks(), 400);
     return () => clearTimeout(timer);
-  }, [searchQuery, statusFilter, typeFilter]);
+  }, [searchQuery, typeFilter]);
 
-  const tasks = fetchedTasks;
-  const filteredTasks = tasks;
+  const tasks = useMemo(
+    () => applyAreaTreeProgress(rawFetchedTasks, areaTreeCounts),
+    [rawFetchedTasks, areaTreeCounts]
+  );
+  const baselineTasks = useMemo(
+    () => applyAreaTreeProgress(unfilteredRawTasks, areaTreeCounts),
+    [unfilteredRawTasks, areaTreeCounts]
+  );
+  const filteredTasks = useMemo(
+    () => (statusFilter === "All" ? tasks : tasks.filter((t) => t.status === statusFilter)),
+    [tasks, statusFilter]
+  );
 
   const totalPages = Math.ceil(filteredTasks.length / itemsPerPage);
   const paginatedTasks = filteredTasks.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
-  const totalTasks = taskStats.totalAssignedTasks || fetchedTasks.length;
-  const inProgressTasks = taskStats.activeMissions || 0;
-  const completedTasks = taskStats.completedMissions || 0;
+  const statsCompleted = taskStats.completedMissions || 0;
+  const derivedCompleted = baselineTasks.filter((t) => t.status === "Completed").length;
+  const baselineActive = baselineTasks.filter((t) => t.status !== "Completed").length;
+  const baselineAllocatedTags = baselineTasks.reduce((acc, t) => acc + (t.numberOfTags || 0), 0);
+  const totalTasks = taskStats.totalAssignedTasks || baselineTasks.length || tasks.length;
+  const completedTasks = Math.max(statsCompleted, derivedCompleted);
+  const inProgressTasks =
+    derivedCompleted > statsCompleted
+      ? Math.max(0, totalTasks - completedTasks)
+      : (taskStats.activeMissions || baselineActive);
   const totalAllocatedTags =
-    taskStats.totalAllocatedTags || fetchedTasks.reduce((acc, t) => acc + (t.numberOfTags || 0), 0);
+    taskStats.totalAllocatedTags ||
+    baselineAllocatedTags ||
+    tasks.reduce((acc, t) => acc + (t.numberOfTags || 0), 0);
 
   return (
     <div className="space-y-4 pb-12 animate-in fade-in duration-300">

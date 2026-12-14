@@ -6,7 +6,7 @@ import {
 } from "@/components/ui/sidebar";
 import {
   LayoutDashboard, Trees,
-  Map, FileBarChart, Users, ScrollText, Settings, LogOut,
+  Map, Users, Settings, LogOut,
   Search, ClipboardList, Database
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -32,11 +32,11 @@ const nav = [
   // { to: "/inspections", icon: ClipboardCheck, label: "Inspections" },
   // { to: "/movements", icon: Truck, label: "Timber Movement" },
   { to: "/map", icon: Map, label: "Forest Map" },
-  { to: "/reports", icon: FileBarChart, label: "Reports" },
+  // { to: "/reports", icon: FileBarChart, label: "Reports" },
 ];
 const admin = [
   { to: "/users", icon: Users, label: "Users" },
-  { to: "/audit", icon: ScrollText, label: "Audit Logs" },
+  // { to: "/audit", icon: ScrollText, label: "Audit Logs" },
   { to: "/masters", icon: Database, label: "Master Data" },
   { to: "/settings", icon: Settings, label: "Settings" },
 ];

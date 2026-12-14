@@ -146,7 +146,12 @@ function InspectTaskPage() {
             <div>
               <p className="text-[10px] uppercase font-extrabold text-muted-foreground mb-1 tracking-wider">Mission Status</p>
               <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 px-2 py-0.5">
-                {taskData.status}
+                {String(taskData.status || "").toUpperCase() === "COMPLETED" ||
+                (Number(taskData.targetCount) > 0 &&
+                  Array.isArray(taskData.treeRecords) &&
+                  taskData.treeRecords.length >= Number(taskData.targetCount))
+                  ? "COMPLETED"
+                  : taskData.status}
               </Badge>
             </div>
             <div>
