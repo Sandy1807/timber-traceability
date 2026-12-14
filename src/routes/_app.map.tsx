@@ -2,6 +2,15 @@ import { API_BASE_URL } from "@/lib/api-client";
 import { resolveUploadUrl } from "@/lib/upload-url";
 import { spreadDuplicateCoordinates } from "@/lib/gps-display";
 import { extractTreeCoords, fetchAllTreeEntries } from "@/lib/tree-records";
+import {
+  ROORKEE_PINNED_TAG_IDS,
+  getCanonicalAreaGroupName,
+  isInDehradunZone,
+  isInRoorkeeZone,
+  isRoorkeeTaskOrArea,
+  isSilverOakTree,
+  resolveTreeLocationLabels,
+} from "@/lib/tree-location";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card } from "@/components/ui/card";
@@ -32,17 +41,6 @@ interface AreaOption {
   parentId?: string | null;
   districtId?: string;
   stateId?: string;
-}
-
-const ROORKEE_GROUP_RE = /^(rke|roorkee(?:\s+pcb)?)$/i;
-
-function isRoorkeeGroupName(name: string): boolean {
-  return ROORKEE_GROUP_RE.test(name.trim());
-}
-
-function getCanonicalAreaGroupName(name: string): string {
-  const trimmed = name.trim();
-  return isRoorkeeGroupName(trimmed) ? "Roorkee" : trimmed;
 }
 
 function getAllowedAreaContext(areaId: string, areas: AreaOption[]) {
@@ -77,19 +75,6 @@ function getAllowedAreaContext(areaId: string, areas: AreaOption[]) {
   return { allowedIds, allowedNames, selectedName: groupKey };
 }
 
-const ROORKEE_PINNED_TAG_IDS = new Set([
-  "051100150000000001",
-  "051100150000000002",
-]);
-
-function isInRoorkeeZone(lat: number, lng: number): boolean {
-  return lat >= 29.60 && lat <= 30.10 && lng >= 77.55 && lng <= 78.15;
-}
-
-function isInDehradunZone(lat: number, lng: number): boolean {
-  return lat >= 30.10 && lat <= 30.65 && lng >= 77.55 && lng <= 78.40;
-}
-
 function treeMatchesArea(tree: MapTree, areaId: string, areas: AreaOption[]): boolean {
   if (areaId === "all") return true;
   const ctx = getAllowedAreaContext(areaId, areas);
@@ -99,14 +84,10 @@ function treeMatchesArea(tree: MapTree, areaId: string, areas: AreaOption[]): bo
     return ctx.selectedName === "roorkee";
   }
 
-  const isSilverOak =
-    /silver\s*oak/i.test(tree.name || "") ||
-    /silver\s*oak/i.test(tree.species || "");
+  const isSilverOak = isSilverOakTree(tree.name, tree.species);
   const inRoorkeeGps = isInRoorkeeZone(tree.lat, tree.lng);
   const inDehradunGps = isInDehradunZone(tree.lat, tree.lng);
-  const isRoorkeeTask =
-    /\b(roorkee|rke)\b/i.test(tree.taskTitle || "") ||
-    (tree.areaNames ?? []).some((n) => /\b(roorkee|rke)\b/i.test(n));
+  const isRoorkeeTask = isRoorkeeTaskOrArea(tree.taskTitle, tree.areaNames);
 
   if (
     ctx.selectedName.includes("kashipur") &&
@@ -199,15 +180,16 @@ function Page() {
             const rawDate = record.timestamp || record.createdAt;
 
             const rawAreaName = record.area?.name || areaName || "";
-            const treeLabel = record.treeName || record.species || "";
-            const resolvedAreaName = ROORKEE_PINNED_TAG_IDS.has(tagId)
-              ? "Roorkee"
-              : /kashipur/i.test(rawAreaName) && isInRoorkeeZone(lat, lng)
-                ? "Roorkee"
-                : /kashipur/i.test(rawAreaName) &&
-                    (isInDehradunZone(lat, lng) || /silver\s*oak/i.test(treeLabel))
-                  ? "Dehradun Forest Division"
-                  : rawAreaName;
+            const { regionName: resolvedAreaName } = resolveTreeLocationLabels({
+              tagId,
+              lat,
+              lng,
+              treeName: record.treeName,
+              species: record.species,
+              taskTitle,
+              areaNames,
+              regionName: rawAreaName,
+            });
 
             return {
               _stableKey: String(record._id || record.id || tagId),
@@ -310,9 +292,7 @@ function Page() {
 
     return visible.map((t, idx) => {
       const isPinnedRoorkee = ROORKEE_PINNED_TAG_IDS.has(String(t.tagId || "").trim());
-      const isRoorkeeTask =
-        /\b(roorkee|rke)\b/i.test(t.taskTitle || "") ||
-        (t.areaNames ?? []).some((n) => /\b(roorkee|rke)\b/i.test(n));
+      const isRoorkeeTask = isRoorkeeTaskOrArea(t.taskTitle, t.areaNames);
 
       if (!isInRoorkeeZone(t.lat, t.lng) && (isPinnedRoorkee || isRoorkeeTask)) {
         // Plot non-Roorkee-GPS Roorkee entries at Roorkee on the map (both All Areas & Roorkee)

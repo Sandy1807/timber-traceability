@@ -1,6 +1,7 @@
 import { resolveUploadUrl } from "@/lib/upload-url";
 import { spreadDuplicateCoordinates } from "@/lib/gps-display";
 import { extractTreeCoords, fetchAllTreeEntries } from "@/lib/tree-records";
+import { resolveTreeLocationLabels } from "@/lib/tree-location";
 import { API_BASE_URL } from "@/lib/api-client";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
@@ -12,8 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trees, Activity, Loader2, Edit2 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { Trees, Activity, Loader2, Edit2, RotateCcw } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/registered-trees")({
@@ -29,10 +30,13 @@ function RegisteredTreesPage() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(5);
+  const [selectedState, setSelectedState] = useState<string>("all");
+  const [selectedDistrict, setSelectedDistrict] = useState<string>("all");
+  const [selectedRegion, setSelectedRegion] = useState<string>("all");
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [records.length, itemsPerPage]);
+  }, [records.length, itemsPerPage, selectedState, selectedDistrict, selectedRegion]);
 
   const getAuthToken = () => {
     try {
@@ -128,22 +132,34 @@ function RegisteredTreesPage() {
             "";
           const stateObj = stateById.get(resolvedStateId);
 
-          const stateName =
+          const rawStateName =
             entry.stateName ||
             areaObj?.state?.name ||
             districtObj?.state?.name ||
             stateObj?.name ||
             "";
-          const districtName =
+          const rawDistrictName =
             entry.districtName ||
             areaObj?.district?.name ||
             districtObj?.name ||
             "";
-          const regionName =
+          const rawRegionName =
             entry.areaName ||
             areaObj?.name ||
             record?.region ||
             "";
+          const { stateName, districtName, regionName } = resolveTreeLocationLabels({
+            tagId: displayId,
+            lat: coords.lat,
+            lng: coords.lng,
+            treeName: record.treeName,
+            species: record.species,
+            taskTitle: entry.taskTitle,
+            areaNames: entry.areaNames,
+            stateName: rawStateName,
+            districtName: rawDistrictName,
+            regionName: rawRegionName,
+          });
           const locationLabel = [stateName, districtName, regionName]
             .map((v) => String(v || "").trim())
             .filter(Boolean)
@@ -157,6 +173,9 @@ function RegisteredTreesPage() {
             height: record.height || record.estimatedHeight || "0",
             diameter: record.girth || record.diameter || record.estimatedGirth || "0",
             health: record.condition || record.treeHealth || record.health || "HEALTHY",
+            stateName: String(stateName || "").trim(),
+            districtName: String(districtName || "").trim(),
+            regionName: String(regionName || "").trim(),
             locationLabel,
             lat: coords.lat !== 0 || coords.lng !== 0 ? coords.lat : "0",
             lng: coords.lat !== 0 || coords.lng !== 0 ? coords.lng : "0",
@@ -249,8 +268,59 @@ function RegisteredTreesPage() {
     }
   };
 
-  const totalPages = Math.ceil(records.length / itemsPerPage);
-  const paginatedRecords = records.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const stateOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of records) {
+      if (!r.stateName) continue;
+      counts.set(r.stateName, (counts.get(r.stateName) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [records]);
+
+  const districtOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of records) {
+      if (selectedState !== "all" && r.stateName !== selectedState) continue;
+      if (!r.districtName) continue;
+      counts.set(r.districtName, (counts.get(r.districtName) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [records, selectedState]);
+
+  const regionOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of records) {
+      if (selectedState !== "all" && r.stateName !== selectedState) continue;
+      if (selectedDistrict !== "all" && r.districtName !== selectedDistrict) continue;
+      if (!r.regionName) continue;
+      counts.set(r.regionName, (counts.get(r.regionName) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [records, selectedState, selectedDistrict]);
+
+  const filteredRecords = useMemo(() => {
+    return records.filter((r) => {
+      if (selectedState !== "all" && r.stateName !== selectedState) return false;
+      if (selectedDistrict !== "all" && r.districtName !== selectedDistrict) return false;
+      if (selectedRegion !== "all" && r.regionName !== selectedRegion) return false;
+      return true;
+    });
+  }, [records, selectedState, selectedDistrict, selectedRegion]);
+
+  const hasActiveLocationFilter =
+    selectedState !== "all" || selectedDistrict !== "all" || selectedRegion !== "all";
+
+  const totalPages = Math.ceil(filteredRecords.length / itemsPerPage);
+  const paginatedRecords = filteredRecords.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage,
+  );
 
   return (
     <div className="space-y-4 animate-in fade-in duration-300 pb-12">
@@ -262,22 +332,106 @@ function RegisteredTreesPage() {
       <Card className="relative overflow-hidden bg-background/40 backdrop-blur-2xl border border-border/30 shadow-2xl rounded-2xl">
         <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 via-transparent to-indigo-500/5 pointer-events-none" />
         <CardHeader className="bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-transparent border-b border-border/40 pb-4 relative z-10">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             <div>
               <CardTitle className="text-sm font-extrabold flex items-center gap-2 text-foreground tracking-tight">
                 <Trees className="h-4 w-4 text-emerald-500" />
                 Synchronized Field Registrations
               </CardTitle>
               <p className="text-xs text-muted-foreground mt-1 font-medium">
-                Showing <span className="font-bold text-foreground">{records.length}</span> telemetry logs captured via mobile operations.
+                Showing{" "}
+                <span className="font-bold text-foreground">{filteredRecords.length}</span>
+                {hasActiveLocationFilter && (
+                  <>
+                    {" "}
+                    of <span className="font-bold text-foreground">{records.length}</span>
+                  </>
+                )}{" "}
+                telemetry logs captured via mobile operations.
               </p>
             </div>
-            {loading && (
-              <div className="flex items-center gap-2 text-emerald-500 text-sm font-semibold">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Syncing Data...</span>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {loading && (
+                <div className="flex items-center gap-2 text-emerald-500 text-sm font-semibold mr-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Syncing Data...</span>
+                </div>
+              )}
+              <Select
+                value={selectedState}
+                onValueChange={(val) => {
+                  setSelectedState(val);
+                  setSelectedDistrict("all");
+                  setSelectedRegion("all");
+                }}
+              >
+                <SelectTrigger className="h-8 text-xs w-full sm:w-[155px] bg-background/80 border-border/60 rounded-lg">
+                  <SelectValue placeholder="All States" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All States ({records.length})</SelectItem>
+                  {stateOptions.map((opt) => (
+                    <SelectItem key={opt.name} value={opt.name}>
+                      {opt.name} ({opt.count})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={selectedDistrict}
+                onValueChange={(val) => {
+                  setSelectedDistrict(val);
+                  setSelectedRegion("all");
+                }}
+              >
+                <SelectTrigger className="h-8 text-xs w-full sm:w-[170px] bg-background/80 border-border/60 rounded-lg">
+                  <SelectValue placeholder="All Districts" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Districts</SelectItem>
+                  {districtOptions.map((opt) => (
+                    <SelectItem key={opt.name} value={opt.name}>
+                      {opt.name} ({opt.count})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={selectedRegion}
+                onValueChange={(val) => setSelectedRegion(val)}
+              >
+                <SelectTrigger className="h-8 text-xs w-full sm:w-[175px] bg-background/80 border-border/60 rounded-lg">
+                  <SelectValue placeholder="All Regions" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Regions</SelectItem>
+                  {regionOptions.map((opt) => (
+                    <SelectItem key={opt.name} value={opt.name}>
+                      {opt.name} ({opt.count})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {hasActiveLocationFilter && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedState("all");
+                    setSelectedDistrict("all");
+                    setSelectedRegion("all");
+                  }}
+                  className="h-8 px-2.5 text-xs font-semibold rounded-lg"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                  Reset
+                </Button>
+              )}
+            </div>
           </div>
         </CardHeader>
         <div className="overflow-x-auto relative z-10">
@@ -305,7 +459,7 @@ function RegisteredTreesPage() {
                     </div>
                   </TableCell>
                 </TableRow>
-              ) : records.length === 0 ? (
+              ) : filteredRecords.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9} className="h-40 text-center">
                     <div className="flex flex-col items-center justify-center text-muted-foreground gap-3">
@@ -313,7 +467,11 @@ function RegisteredTreesPage() {
                         <Trees className="h-6 w-6" />
                       </div>
                       <p className="text-sm font-semibold text-foreground">No field registrations found</p>
-                      <p className="text-xs text-muted-foreground">Currently there are no synchronized tree records.</p>
+                      <p className="text-xs text-muted-foreground">
+                        {hasActiveLocationFilter
+                          ? "No tree records match the selected State, District, or Region filter."
+                          : "Currently there are no synchronized tree records."}
+                      </p>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -408,11 +566,11 @@ function RegisteredTreesPage() {
 
         {/* Pagination Controls */}
         {/* Premium Pagination Controls */}
-        {records.length > 0 && (
+        {filteredRecords.length > 0 && (
           <div className="flex flex-col sm:flex-row items-center justify-between px-6 py-4 border-t border-border/40 bg-muted/10 backdrop-blur-md gap-4 relative z-10">
             <div className="flex items-center gap-4">
               <div className="text-sm text-muted-foreground font-semibold">
-                Showing <span className="text-foreground">{Math.min(records.length, (currentPage - 1) * itemsPerPage + 1)}</span> to <span className="text-foreground">{Math.min(records.length, currentPage * itemsPerPage)}</span> of <span className="text-foreground">{records.length}</span> entries
+                Showing <span className="text-foreground">{Math.min(filteredRecords.length, (currentPage - 1) * itemsPerPage + 1)}</span> to <span className="text-foreground">{Math.min(filteredRecords.length, currentPage * itemsPerPage)}</span> of <span className="text-foreground">{filteredRecords.length}</span> entries
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground font-semibold">Show</span>
