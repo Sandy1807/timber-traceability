@@ -3,6 +3,10 @@ import { API_BASE_URL } from "@/lib/api-client";
 export interface FetchedTreeEntry {
   dedupeKey: string;
   record: any;
+  stateId: string;
+  stateName: string;
+  districtId: string;
+  districtName: string;
   regionId: string;
   regionIds: string[];
   districtIds: string[];
@@ -295,6 +299,10 @@ export async function fetchAllTreeEntries(
     string,
     {
       ids: TreeIdentifiers;
+      stateId: string;
+      stateName: string;
+      districtId: string;
+      districtName: string;
       regionId: string;
       regionIds: string[];
       districtIds: string[];
@@ -315,6 +323,9 @@ export async function fetchAllTreeEntries(
     extraDistrictIds: string[] = [],
     extraAreaNames: string[] = [],
     taskTitle = "",
+    extraStateId = "",
+    extraStateName = "",
+    extraDistrictName = "",
   ) => {
     if (!record || typeof record !== "object") return;
     const ids = extractTreeIdentifiers(record);
@@ -360,10 +371,52 @@ export async function fetchAllTreeEntries(
       ...extraAreaNames,
     );
 
+    const stateId =
+      nonEmpty(
+        record?.stateId ??
+          record?.area?.stateId ??
+          record?.area?.state?.id ??
+          record?.state?.id ??
+          record?.district?.stateId ??
+          record?.task?.stateId ??
+          extraStateId,
+      ) || "";
+    const stateName =
+      nonEmpty(
+        record?.state?.name ??
+          record?.area?.state?.name ??
+          record?.stateName ??
+          record?.task?.state?.name ??
+          record?.task?.area?.state?.name ??
+          extraStateName,
+      ) || "";
+    const districtId =
+      nonEmpty(
+        record?.districtId ??
+          record?.area?.districtId ??
+          record?.area?.district?.id ??
+          record?.district?.id ??
+          record?.task?.districtId ??
+          extraDistrictIds[0],
+      ) || "";
+    const districtName =
+      nonEmpty(
+        record?.district?.name ??
+          record?.area?.district?.name ??
+          record?.districtName ??
+          record?.task?.district?.name ??
+          record?.task?.area?.district?.name ??
+          extraDistrictName,
+      ) || "";
+
     const existing = recordMetaMap.get(primaryKey);
     if (!existing) {
       recordMetaMap.set(primaryKey, {
         ids,
+        stateId,
+        stateName,
+        districtId,
+        districtName,
         regionId: regionId || regionIds[0] || "",
         regionIds,
         districtIds,
@@ -375,6 +428,10 @@ export async function fetchAllTreeEntries(
     } else {
       recordMetaMap.set(primaryKey, {
         ids: extractTreeIdentifiers({ ...existing.fallbackRecord, ...record }),
+        stateId: existing.stateId || stateId,
+        stateName: existing.stateName || stateName,
+        districtId: existing.districtId || districtId,
+        districtName: existing.districtName || districtName,
         regionId: existing.regionId || regionId || regionIds[0] || "",
         regionIds: collectStrings(...existing.regionIds, ...regionIds),
         districtIds: collectStrings(...existing.districtIds, ...districtIds),
@@ -388,7 +445,21 @@ export async function fetchAllTreeEntries(
 
   hydratedTasks.forEach((task: any, tIdx: number) => {
     const taskRegion = task?.area?.id || task?.assignmentAreaId || "";
-    const areaName = task?.area?.name || "";
+    const areaName = task?.area?.name || task?.region || "";
+    const taskStateId =
+      nonEmpty(
+        task?.stateId ??
+          task?.state?.id ??
+          task?.area?.stateId ??
+          task?.area?.state?.id ??
+          task?.district?.stateId,
+      ) || "";
+    const taskStateName =
+      nonEmpty(task?.state?.name ?? task?.area?.state?.name ?? task?.stateName) || "";
+    const taskDistrictName =
+      nonEmpty(
+        task?.district?.name ?? task?.area?.district?.name ?? task?.districtName,
+      ) || "";
     const taskRegionIds = collectStrings(
       task?.area?.id,
       task?.assignmentAreaId,
@@ -397,9 +468,10 @@ export async function fetchAllTreeEntries(
     const taskDistrictIds = collectStrings(
       task?.districtId,
       task?.area?.districtId,
+      task?.area?.district?.id,
       task?.district?.id,
     );
-    const taskAreaNames = collectStrings(task?.area?.name);
+    const taskAreaNames = collectStrings(task?.area?.name, task?.region);
     const taskTitle = nonEmpty(task?.title) || "";
     if (Array.isArray(task?.treeRecords)) {
       task.treeRecords.forEach((record: any, idx: number) => {
@@ -412,6 +484,9 @@ export async function fetchAllTreeEntries(
           taskDistrictIds,
           taskAreaNames,
           taskTitle,
+          taskStateId,
+          taskStateName,
+          taskDistrictName,
         );
       });
     }
@@ -498,9 +573,44 @@ export async function fetchAllTreeEntries(
         ...meta.districtIds,
       );
       const areaNames = collectStrings(merged?.area?.name, ...meta.areaNames);
+      const stateId =
+        nonEmpty(
+          merged?.stateId ??
+            merged?.state?.id ??
+            merged?.area?.stateId ??
+            merged?.area?.state?.id ??
+            meta.stateId,
+        ) || "";
+      const stateName =
+        nonEmpty(
+          merged?.state?.name ??
+            merged?.area?.state?.name ??
+            merged?.stateName ??
+            meta.stateName,
+        ) || "";
+      const districtId =
+        nonEmpty(
+          merged?.districtId ??
+            merged?.district?.id ??
+            merged?.area?.districtId ??
+            merged?.area?.district?.id ??
+            meta.districtId ??
+            districtIds[0],
+        ) || "";
+      const districtName =
+        nonEmpty(
+          merged?.district?.name ??
+            merged?.area?.district?.name ??
+            merged?.districtName ??
+            meta.districtName,
+        ) || "";
       return {
         dedupeKey,
         record: merged,
+        stateId,
+        stateName,
+        districtId,
+        districtName,
         regionId: merged?.area?.id || merged?.assignmentAreaId || meta.regionId || regionIds[0] || "",
         regionIds,
         districtIds,

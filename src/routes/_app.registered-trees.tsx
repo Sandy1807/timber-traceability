@@ -50,13 +50,104 @@ function RegisteredTreesPage() {
     const fetchTreeRecords = async () => {
       setLoading(true);
       try {
-        const { entries } = await fetchAllTreeEntries(getAuthToken());
+        const token = getAuthToken();
+        const headers = {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json",
+        };
 
-        const mapRecord = (record: any, displayId: string) => {
+        const [{ entries }, statesRes, districtsRes, areasRes] = await Promise.all([
+          fetchAllTreeEntries(token),
+          fetch(`${API_BASE_URL}/api/admin/states`, { headers }).catch(() => null),
+          fetch(`${API_BASE_URL}/api/admin/districts`, { headers }).catch(() => null),
+          fetch(`${API_BASE_URL}/api/locations/assignment-areas`, { headers }).catch(() => null),
+        ]);
+
+        const unwrap = async (res: Response | null) => {
+          if (!res?.ok) return [];
+          const json = await res.json().catch(() => null);
+          return Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+        };
+
+        let rawStates = await unwrap(statesRes);
+        if (rawStates.length === 0) {
+          const pubStatesRes = await fetch(`${API_BASE_URL}/api/locations/states`).catch(() => null);
+          rawStates = await unwrap(pubStatesRes);
+        }
+        let rawDistricts = await unwrap(districtsRes);
+        if (rawDistricts.length === 0 && rawStates.length > 0) {
+          const perStateDistricts = await Promise.all(
+            rawStates
+              .filter((s: any) => s?.id)
+              .map((s: any) =>
+                fetch(`${API_BASE_URL}/api/locations/districts?stateId=${encodeURIComponent(s.id)}`)
+                  .then((r) => unwrap(r))
+                  .catch(() => []),
+              ),
+          );
+          rawDistricts = perStateDistricts.flat();
+        }
+        const rawAreas = await unwrap(areasRes);
+
+        const stateById = new Map<string, any>();
+        for (const s of rawStates) {
+          if (s?.id) stateById.set(s.id, s);
+        }
+        const districtById = new Map<string, any>();
+        for (const d of rawDistricts) {
+          if (d?.id) districtById.set(d.id, d);
+        }
+        const areaById = new Map<string, any>();
+        for (const a of rawAreas) {
+          if (a?.id) areaById.set(a.id, a);
+        }
+
+        const mapRecord = (entry: (typeof entries)[number]) => {
+          const { record, identifiers } = entry;
+          const displayId = identifiers.displayId;
           const coords = extractTreeCoords(record);
           const photoUrl = resolveUploadUrl(record.photos?.find((photo: any) => photo.category === "FULL_PHOTO"), API_BASE_URL)
             || resolveUploadUrl(record.photos?.[0], API_BASE_URL)
             || resolveUploadUrl(record.photo, API_BASE_URL);
+
+          const areaObj =
+            areaById.get(entry.regionId) ||
+            entry.regionIds.map((id) => areaById.get(id)).find(Boolean);
+          const resolvedDistrictId =
+            entry.districtId ||
+            areaObj?.districtId ||
+            entry.districtIds[0] ||
+            "";
+          const districtObj =
+            districtById.get(resolvedDistrictId) ||
+            entry.districtIds.map((id) => districtById.get(id)).find(Boolean);
+          const resolvedStateId =
+            entry.stateId ||
+            districtObj?.stateId ||
+            areaObj?.stateId ||
+            "";
+          const stateObj = stateById.get(resolvedStateId);
+
+          const stateName =
+            entry.stateName ||
+            areaObj?.state?.name ||
+            districtObj?.state?.name ||
+            stateObj?.name ||
+            "";
+          const districtName =
+            entry.districtName ||
+            areaObj?.district?.name ||
+            districtObj?.name ||
+            "";
+          const regionName =
+            entry.areaName ||
+            areaObj?.name ||
+            record?.region ||
+            "";
+          const locationLabel = [stateName, districtName, regionName]
+            .map((v) => String(v || "").trim())
+            .filter(Boolean)
+            .join(", ") || "—";
 
           return {
             uin: displayId !== "UNKNOWN" ? displayId : "UNKNOWN-UIN",
@@ -66,6 +157,7 @@ function RegisteredTreesPage() {
             height: record.height || record.estimatedHeight || "0",
             diameter: record.girth || record.diameter || record.estimatedGirth || "0",
             health: record.condition || record.treeHealth || record.health || "HEALTHY",
+            locationLabel,
             lat: coords.lat !== 0 || coords.lng !== 0 ? coords.lat : "0",
             lng: coords.lat !== 0 || coords.lng !== 0 ? coords.lng : "0",
             timestamp: record.timestamp || record.createdAt ? new Date(record.timestamp || record.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : "Unknown Time",
@@ -77,7 +169,7 @@ function RegisteredTreesPage() {
 
         const rawMapped = entries
           .filter((e) => e.record && Object.keys(e.record).length > 0)
-          .map((e) => mapRecord(e.record, e.identifiers.displayId));
+          .map((e) => mapRecord(e));
 
         const resolvedCoords = spreadDuplicateCoordinates(
           rawMapped.map((r: any, idx: number) => ({
@@ -197,6 +289,7 @@ function RegisteredTreesPage() {
                 <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Asset Classification</TableHead>
                 <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Physical Metrics</TableHead>
                 <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Condition</TableHead>
+                <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">State, District, Region</TableHead>
                 <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">GPS Telemetry</TableHead>
                 <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 text-right pr-6 whitespace-nowrap">Timestamp</TableHead>
                 <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 text-right pr-6 whitespace-nowrap">Actions</TableHead>
@@ -205,7 +298,7 @@ function RegisteredTreesPage() {
             <TableBody className="divide-y divide-border/40">
               {loading && records.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-32 text-center">
+                  <TableCell colSpan={9} className="h-32 text-center">
                     <div className="flex flex-col items-center justify-center text-muted-foreground gap-2">
                       <Loader2 className="h-6 w-6 animate-spin text-emerald-500" />
                       <span className="text-sm font-medium">Fetching field registrations...</span>
@@ -214,7 +307,7 @@ function RegisteredTreesPage() {
                 </TableRow>
               ) : records.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-40 text-center">
+                  <TableCell colSpan={9} className="h-40 text-center">
                     <div className="flex flex-col items-center justify-center text-muted-foreground gap-3">
                       <div className="h-12 w-12 rounded-2xl bg-muted/60 flex items-center justify-center text-muted-foreground/60">
                         <Trees className="h-6 w-6" />
@@ -287,6 +380,11 @@ function RegisteredTreesPage() {
                         <Activity className="h-3.5 w-3.5" />
                         {record.health}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="py-4 whitespace-nowrap">
+                      <div className="text-xs font-semibold text-foreground bg-muted/30 px-2.5 py-1.5 rounded-lg inline-block border border-border/40">
+                        {record.locationLabel}
+                      </div>
                     </TableCell>
                     <TableCell className="py-4 whitespace-nowrap">
                       <div className="text-xs font-mono font-semibold text-muted-foreground bg-muted/40 px-2 py-1.5 rounded-lg inline-block border border-border/40 shadow-sm group-hover:bg-muted/60 transition-colors">
@@ -377,6 +475,10 @@ function RegisteredTreesPage() {
                   <div className="flex justify-between items-center">
                     <span className="text-muted-foreground font-semibold">System ID:</span>
                     <span className="font-mono text-[10px] text-muted-foreground">{editingRecord.id}</span>
+                  </div>
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-muted-foreground font-semibold shrink-0">State, District, Region:</span>
+                    <span className="text-right font-medium">{editingRecord.locationLabel}</span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-muted-foreground font-semibold">GPS Telemetry:</span>
