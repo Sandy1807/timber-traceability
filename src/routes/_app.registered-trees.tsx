@@ -482,9 +482,6 @@ function RegisteredTreesPage() {
                       <div className="text-sm font-mono font-extrabold text-foreground flex items-center gap-1.5 group-hover:text-primary transition-colors tracking-tight">
                         {record.uin}
                       </div>
-                      <div className="text-[10px] text-muted-foreground mt-1 truncate max-w-[150px] font-mono bg-muted/50 px-1.5 py-0.5 rounded border border-border/40 inline-block">
-                        {record.id}
-                      </div>
                     </TableCell>
                     <TableCell className="py-4 whitespace-nowrap">
                       {record.photo?.url ? (

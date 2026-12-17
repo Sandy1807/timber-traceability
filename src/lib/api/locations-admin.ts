@@ -93,17 +93,25 @@ export function getAdminAuthToken(): string {
   return localStorage.getItem("adminToken") || localStorage.getItem("token") || "";
 }
 
-function adminHeaders(extra?: Record<string, string>): HeadersInit {
+function adminHeaders(extra?: Record<string, string>, includeJsonContentType = false): HeadersInit {
   const token = getAdminAuthToken();
   return {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    "Content-Type": "application/json",
+    ...(includeJsonContentType ? { "Content-Type": "application/json" } : {}),
     ...extra,
   };
 }
 
 async function parseResponse<T>(res: Response, fallbackMsg: string): Promise<T> {
-  const json = await res.json().catch(() => null);
+  const text = await res.text().catch(() => "");
+  let json: any = null;
+  if (text) {
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+  }
   if (!res.ok || json?.success === false) {
     const detailsText = Array.isArray(json?.details)
       ? json.details
@@ -114,10 +122,11 @@ async function parseResponse<T>(res: Response, fallbackMsg: string): Promise<T> 
     const baseMsg =
       (typeof json?.message === "string" && json.message) ||
       (typeof json?.error === "string" && json.error) ||
+      (text && text.length < 180 && !text.trim().startsWith("<") ? text.trim() : "") ||
       `${fallbackMsg} (HTTP ${res.status})`;
     throw new Error(detailsText ? `${baseMsg} — ${detailsText}` : baseMsg);
   }
-  return json as T;
+  return (json ?? {}) as T;
 }
 
 function unwrapList<T>(json: any): T[] {
@@ -156,7 +165,7 @@ export async function getAdminState(id: string): Promise<LocationState> {
 export async function createAdminState(payload: StatePayload): Promise<LocationState> {
   const res = await fetch(`${API_BASE_URL}/api/admin/states`, {
     method: "POST",
-    headers: adminHeaders(),
+    headers: adminHeaders(undefined, true),
     body: JSON.stringify(payload),
   });
   const json = await parseResponse<any>(res, "Failed to create state");
@@ -166,7 +175,7 @@ export async function createAdminState(payload: StatePayload): Promise<LocationS
 export async function updateAdminState(id: string, payload: Partial<StatePayload>): Promise<LocationState> {
   const res = await fetch(`${API_BASE_URL}/api/admin/states/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    headers: adminHeaders(),
+    headers: adminHeaders(undefined, true),
     body: JSON.stringify(payload),
   });
   const json = await parseResponse<any>(res, "Failed to update state");
@@ -199,7 +208,7 @@ export async function getAdminDistrict(id: string): Promise<LocationDistrict> {
 export async function createAdminDistrict(payload: DistrictPayload): Promise<LocationDistrict> {
   const res = await fetch(`${API_BASE_URL}/api/admin/districts`, {
     method: "POST",
-    headers: adminHeaders(),
+    headers: adminHeaders(undefined, true),
     body: JSON.stringify(payload),
   });
   const json = await parseResponse<any>(res, "Failed to create district");
@@ -209,7 +218,7 @@ export async function createAdminDistrict(payload: DistrictPayload): Promise<Loc
 export async function updateAdminDistrict(id: string, payload: Partial<DistrictPayload>): Promise<LocationDistrict> {
   const res = await fetch(`${API_BASE_URL}/api/admin/districts/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    headers: adminHeaders(),
+    headers: adminHeaders(undefined, true),
     body: JSON.stringify(payload),
   });
   const json = await parseResponse<any>(res, "Failed to update district");
@@ -242,7 +251,7 @@ export async function getAdminAssignmentArea(id: string): Promise<LocationAssign
 export async function createAdminAssignmentArea(payload: AssignmentAreaPayload): Promise<LocationAssignmentArea> {
   const res = await fetch(`${API_BASE_URL}/api/admin/assignment-areas`, {
     method: "POST",
-    headers: adminHeaders(),
+    headers: adminHeaders(undefined, true),
     body: JSON.stringify(payload),
   });
   const json = await parseResponse<any>(res, "Failed to create assignment area");
@@ -255,7 +264,7 @@ export async function updateAdminAssignmentArea(
 ): Promise<LocationAssignmentArea> {
   const res = await fetch(`${API_BASE_URL}/api/admin/assignment-areas/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    headers: adminHeaders(),
+    headers: adminHeaders(undefined, true),
     body: JSON.stringify(payload),
   });
   const json = await parseResponse<any>(res, "Failed to update assignment area");
@@ -271,6 +280,16 @@ export async function deleteAdminAssignmentArea(id: string): Promise<void> {
 }
 
 // 4. Dependent Dropdown APIs (Public — no auth required)
+export function resolveAuthorityTypeForArea(areaType?: string, fallback = "FOREST_DEPARTMENT"): string {
+  const upper = String(areaType || "").toUpperCase();
+  if (!upper) return fallback;
+  if (upper === "PCB" || upper.startsWith("PCB_")) return "PCB";
+  if (upper === "GRAM_PANCHAYAT") return "GRAM_PANCHAYAT";
+  if (upper === "VAN_PANCHAYAT") return "VAN_PANCHAYAT";
+  if (upper.startsWith("FOREST")) return "FOREST_DEPARTMENT";
+  return fallback;
+}
+
 export async function fetchDropdownStates(): Promise<LocationState[]> {
   const res = await fetch(`${API_BASE_URL}/api/locations/states`);
   const json = await parseResponse<any>(res, "Failed to load states dropdown");
@@ -300,7 +319,7 @@ export async function saveLocationHierarchy(payload: HierarchyPayload, idempoten
   const key = idempotencyKey || createIdempotencyKey();
   const res = await fetch(`${API_BASE_URL}/api/admin/locations/hierarchy`, {
     method: "POST",
-    headers: adminHeaders({ "Idempotency-Key": key }),
+    headers: adminHeaders({ "Idempotency-Key": key }, true),
     body: JSON.stringify(payload),
   });
   return parseResponse<any>(res, "Failed to save location hierarchy");

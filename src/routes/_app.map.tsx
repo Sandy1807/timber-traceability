@@ -612,12 +612,6 @@ function Page() {
                       <span className="font-mono font-semibold text-right">{detailTree.epc}</span>
                     </div>
                   )}
-                  {detailTree.recordId && (
-                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                      <span className="text-muted-foreground font-medium">Record ID</span>
-                      <span className="font-mono text-[11px] text-muted-foreground break-all text-right">{detailTree.recordId}</span>
-                    </div>
-                  )}
                   <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
                     <span className="text-muted-foreground font-medium">Location (State, District, Region)</span>
                     <span className="font-semibold text-right">

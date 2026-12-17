@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "@/lib/api-client";
+import { resolveAuthorityTypeForArea } from "@/lib/api/locations-admin";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -265,7 +266,8 @@ function UsersPage() {
     if (!sId || !dId) return;
     setLoadingAreas(true);
     try {
-      const extRes = await fetch(`${API_BASE_URL}/api/locations/assignment-areas?stateId=${sId}&districtId=${dId}&authorityType=${authorityType}`, {
+      const params = new URLSearchParams({ stateId: sId, districtId: dId });
+      const extRes = await fetch(`${API_BASE_URL}/api/locations/assignment-areas?${params.toString()}`, {
         method: "GET",
         headers: {
           "Authorization": `Bearer ${getAuthToken()}`,
@@ -321,46 +323,130 @@ function UsersPage() {
     } else {
       setAssignmentAreasList([]);
     }
-  }, [stateId, districtId, authorityType]);
+  }, [stateId, districtId]);
 
   const fetchUsersWithTaskFromApi = async () => {
     try {
-      let data: any = null;
-      let resOk = false;
-      let status = 0;
+      const headers = {
+        "Authorization": `Bearer ${getAuthToken()}`,
+        "Content-Type": "application/json",
+      };
 
-      // 1. Try querying external central baseurl directly (${API_BASE_URL}/api/admin/users)
-      try {
-        const extRes = await fetch(`${API_BASE_URL}/api/admin/users`, {
-          method: "GET",
-          headers: {
-            "Authorization": `Bearer ${getAuthToken()}`,
-            "Content-Type": "application/json",
-          },
-        });
-        status = extRes.status;
-        if (extRes.ok) {
-          data = await extRes.json();
-          resOk = true;
-        } else {
-          try {
-            data = await extRes.json();
-          } catch { }
+      const [usersRes, tasksRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/admin/users`, { method: "GET", headers }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/admin/tasks`, { method: "GET", headers }).catch(() => null),
+      ]);
+
+      let data: any = null;
+      const resOk = Boolean(usersRes?.ok);
+      if (usersRes) {
+        data = await usersRes.json().catch(() => null);
+      }
+
+      const allTasks: any[] = [];
+      if (tasksRes?.ok) {
+        const tasksData = await tasksRes.json().catch(() => null);
+        const firstPage = tasksData?.tasks || tasksData?.data || (Array.isArray(tasksData) ? tasksData : []);
+        if (Array.isArray(firstPage)) allTasks.push(...firstPage);
+
+        const totalPages = Number(
+          tasksData?.pagination?.totalPages ?? tasksData?.meta?.totalPages ?? tasksData?.totalPages ?? 1,
+        );
+        if (Number.isFinite(totalPages) && totalPages > 1) {
+          const extraPages = await Promise.all(
+            Array.from({ length: Math.min(totalPages - 1, 20) }, (_, idx) => idx + 2).map(async (page) => {
+              try {
+                const res = await fetch(`${API_BASE_URL}/api/admin/tasks?page=${page}`, { method: "GET", headers });
+                if (!res.ok) return [];
+                const json = await res.json().catch(() => null);
+                const listItems = json?.tasks || json?.data || (Array.isArray(json) ? json : []);
+                return Array.isArray(listItems) ? listItems : [];
+              } catch {
+                return [];
+              }
+            }),
+          );
+          for (const pageItems of extraPages) allTasks.push(...pageItems);
         }
-      } catch (extErr) { }
+      }
+
+      const tasksByUserId = new Map<string, any[]>();
+      for (const task of allTasks) {
+        const uid = task?.assignedToId || task?.assignedTo?.id || task?.userId;
+        if (typeof uid !== "string" || !uid) continue;
+        const arr = tasksByUserId.get(uid);
+        if (arr) arr.push(task);
+        else tasksByUserId.set(uid, [task]);
+      }
 
       const rawList = data?.users || data?.data || (Array.isArray(data) ? data : null);
       if (resOk && (data?.success || rawList) && Array.isArray(rawList)) {
-        const mapped: User[] = rawList.filter((u) => typeof u?.id === "string" && u.id).map((u: any) => ({
-          id: u.id,
-          name: u.fullName || u.name || "Unknown User",
-          email: u.email || `${(u.phone || "user").replace(/[^0-9a-z]/gi, "")}@evanya.gov.in`,
-          phone: u.phone || "N/A",
-          role: u.role || "USER",
-          active: u.active ?? true,
-          region: u.region || "Dehradun Forest Division",
-          assignedTask: u.assignedTask || u.task,
-        }));
+        const mapped: User[] = rawList.filter((u) => typeof u?.id === "string" && u.id).map((u: any) => {
+          const userTasks = (tasksByUserId.get(u.id) || []).slice().sort((a, b) => {
+            const ta = new Date(a?.createdAt || a?.assignedAt || 0).getTime() || 0;
+            const tb = new Date(b?.createdAt || b?.assignedAt || 0).getTime() || 0;
+            return tb - ta;
+          });
+          const activeTask =
+            userTasks.find((t) => String(t?.status || "").toUpperCase() !== "COMPLETED") || userTasks[0];
+          const rawAssigned = u.assignedTask || u.task || (Array.isArray(u.tasks) ? u.tasks[0] : null);
+          const resolvedTaskSource = rawAssigned || activeTask;
+
+          const totalTreesForUser = userTasks.reduce(
+            (sum, t) => sum + Number(t?.targetCount ?? t?.numberOfTrees ?? t?.totalTrees ?? 0),
+            0,
+          );
+          const totalTagsForUser = userTasks.reduce(
+            (sum, t) => sum + Number(t?.numberOfTags ?? t?.tagQuota ?? t?.targetCount ?? t?.numberOfTrees ?? 0),
+            0,
+          );
+
+          const assignedTask = resolvedTaskSource
+            ? {
+                id: resolvedTaskSource.id,
+                title: resolvedTaskSource.title || "Assigned Mission",
+                description: resolvedTaskSource.description || "",
+                authorityType: resolvedTaskSource.authorityType || "FOREST_DEPARTMENT",
+                stateId: resolvedTaskSource.stateId || resolvedTaskSource.area?.stateId || "",
+                districtId: resolvedTaskSource.districtId || resolvedTaskSource.area?.districtId || "",
+                assignmentAreaId: resolvedTaskSource.assignmentAreaId || resolvedTaskSource.area?.id || "",
+                numberOfTrees:
+                  userTasks.length > 1
+                    ? totalTreesForUser
+                    : Number(
+                        resolvedTaskSource.targetCount ??
+                          resolvedTaskSource.numberOfTrees ??
+                          resolvedTaskSource.totalTrees ??
+                          0,
+                      ),
+                numberOfTags:
+                  userTasks.length > 1
+                    ? totalTagsForUser
+                    : Number(
+                        resolvedTaskSource.numberOfTags ??
+                          resolvedTaskSource.tagQuota ??
+                          resolvedTaskSource.targetCount ??
+                          resolvedTaskSource.numberOfTrees ??
+                          0,
+                      ),
+                tagType: resolvedTaskSource.tagType || "UHF",
+                tagBatchRange: resolvedTaskSource.tagBatchRange || "",
+                assignedAt: resolvedTaskSource.createdAt || resolvedTaskSource.assignedAt,
+              }
+            : undefined;
+
+          return {
+            id: u.id,
+            name: u.fullName || u.name || "Unknown User",
+            email: u.email || `${(u.phone || "user").replace(/[^0-9a-z]/gi, "")}@evanya.gov.in`,
+            phone: u.phone || "N/A",
+            role: u.role || "USER",
+            active: u.active ?? true,
+            region: u.region || resolvedTaskSource?.area?.name || resolvedTaskSource?.region || "—",
+            assignedTask,
+            ...(userTasks.length > 0 ? { assignedTasksCount: userTasks.length } : {}),
+          } as User;
+        });
         setList(mapped);
       } else {
         setList([]);
@@ -504,13 +590,18 @@ function UsersPage() {
 
     setLoading(true);
     try {
+      const selectedArea =
+        assignmentAreasList.find((a) => a.id === assignmentAreaId) ||
+        allDivisions.find((a) => a.id === assignmentAreaId);
+      const resolvedAuthorityType = resolveAuthorityTypeForArea(selectedArea?.type, authorityType);
+
       const payload = {
         userId: selectedUserId,
         assignedToId: selectedUserId,
         title: taskTitle,
         description: taskDescription || "No description provided",
         type: taskType,
-        authorityType,
+        authorityType: resolvedAuthorityType,
         stateId: stateId || "UK-01",
         districtId: districtId || "DDN-01",
         assignmentAreaId: assignmentAreaId || "DIV-01",
@@ -545,7 +636,7 @@ function UsersPage() {
       }
 
       if (!resOk || data?.success === false) {
-        throw new Error("The backend did not confirm the task assignment.");
+        throw new Error(data?.error || data?.message || "The backend did not confirm the task assignment.");
       }
 
       const taskId = data?.data?.task?.id ?? data?.task?.id;
@@ -765,101 +856,106 @@ function UsersPage() {
             </div>
           </div>
 
-          {/* Premium Users Directory Table */}
-          <Card className="relative overflow-hidden bg-background/40 backdrop-blur-2xl border border-border/30 shadow-2xl rounded-2xl">
-            <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 via-transparent to-indigo-500/5 pointer-events-none" />
-            <div className="overflow-x-auto relative z-10">
+          {/* Users Directory Table */}
+          <Card className="glass-card shadow-md rounded-xl overflow-hidden border border-border/80">
+            <div className="overflow-x-auto">
               <Table>
-                <TableHeader className="bg-muted/40 backdrop-blur-md border-b border-border/40">
-                  <TableRow className="hover:bg-transparent border-none">
-                    <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 pl-6 whitespace-nowrap">Name / Credentials</TableHead>
-                    <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Contact & Email</TableHead>
-                    <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Role</TableHead>
-                    <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Division / Base</TableHead>
-                    <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 whitespace-nowrap">Active Task & Hardware Quota</TableHead>
-                    <TableHead className="font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 text-center whitespace-nowrap">System Access</TableHead>
-                    <TableHead className="text-right font-extrabold text-[11px] uppercase tracking-widest text-muted-foreground py-4 pr-6 whitespace-nowrap">Actions</TableHead>
+                <TableHeader className="bg-gradient-to-r from-muted/80 via-muted/50 to-transparent border-b border-border/70">
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 pl-4 pr-3 whitespace-nowrap">Officer</TableHead>
+                    <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 px-3 whitespace-nowrap">Username / Contact</TableHead>
+                    <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 px-3 whitespace-nowrap">Role</TableHead>
+                    <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 px-3 whitespace-nowrap">Division</TableHead>
+                    <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 px-3 whitespace-nowrap">Assigned Task & Quota</TableHead>
+                    <TableHead className="text-right font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 pl-3 pr-4 whitespace-nowrap">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody className="divide-y divide-border/20">
+                <TableBody className="divide-y divide-border/40">
                   {filteredUsers.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-24 text-muted-foreground font-medium">
-                        <div className="flex flex-col items-center justify-center gap-4">
-                          <div className="h-16 w-16 rounded-3xl bg-muted/50 flex items-center justify-center text-muted-foreground/50 shadow-inner">
-                            <Users className="h-8 w-8" />
+                      <TableCell colSpan={6} className="text-center py-16 text-muted-foreground font-medium">
+                        <div className="flex flex-col items-center justify-center gap-2">
+                          <div className="h-12 w-12 rounded-2xl bg-muted/60 flex items-center justify-center text-muted-foreground/60">
+                            <Users className="h-6 w-6" />
                           </div>
-                          <div className="space-y-1">
-                            <p className="text-base font-bold text-foreground">No departmental officers matched your query</p>
-                            <p className="text-sm text-muted-foreground/80">Try adjusting your search keywords or role filter above.</p>
-                          </div>
+                          <p className="text-sm font-semibold">No departmental officers matched your query</p>
+                          <p className="text-xs text-muted-foreground/80">Try adjusting your search keywords or role filter above.</p>
                         </div>
                       </TableCell>
                     </TableRow>
                   ) : (
                     paginatedUsers.map((u) => (
-                      <TableRow key={u.id} className="hover:bg-muted/30 transition-all duration-300 group border-b border-border/20 bg-transparent hover:shadow-md hover:-translate-y-0.5 relative z-10">
-                        <TableCell className="pl-6 py-4 whitespace-nowrap">
-                          <div>
-                            <div className="text-sm font-extrabold text-foreground group-hover:text-primary transition-colors tracking-tight">
-                              {u.name}
+                      <TableRow key={u.id} className="hover:bg-emerald-500/5 transition-colors group">
+                        <TableCell className="pl-4 pr-3 py-3 align-middle whitespace-nowrap">
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-7 w-7 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-bold text-[10px] flex items-center justify-center shadow-2xs shrink-0">
+                              {(u.name || "U")[0]?.toUpperCase()}
                             </div>
+                            <span className="text-xs font-bold text-foreground group-hover:text-emerald-700 transition-colors truncate max-w-[130px]" title={u.name}>
+                              {u.name}
+                            </span>
                           </div>
                         </TableCell>
-                        <TableCell className="py-4 whitespace-nowrap">
-                          <div className="text-sm font-bold text-foreground font-mono flex items-center gap-2">
-                            <Phone className="h-3 w-3 text-muted-foreground" />
-                            {u.phone || "+91 98765 43210"}
+                        <TableCell className="px-3 py-3 align-middle whitespace-nowrap">
+                          <div className="text-xs font-semibold text-foreground font-mono flex items-center gap-1.5">
+                            <Phone className="h-3 w-3 text-muted-foreground shrink-0" />
+                            <span className="truncate max-w-[135px]" title={u.phone || ""}>{u.phone || "—"}</span>
                           </div>
-                          <div className="text-xs text-muted-foreground truncate max-w-[200px] mt-1 font-medium">{u.email}</div>
+                          {u.email && !u.email.endsWith("@evanya.gov.in") && (
+                            <div className="text-[11px] text-muted-foreground truncate max-w-[155px] mt-0.5">{u.email}</div>
+                          )}
                         </TableCell>
-                        <TableCell className="py-4 whitespace-nowrap">
+                        <TableCell className="px-3 py-3 align-middle whitespace-nowrap">
                           <Badge
                             variant="outline"
-                            className={`text-xs font-bold px-3 py-1 rounded-full border-0 shadow-sm ${u.role === "Admin"
-                              ? "bg-gradient-to-r from-amber-500/20 to-orange-500/10 text-amber-600 dark:text-amber-400"
-                              : u.role === "Forest Officer"
-                                ? "bg-gradient-to-r from-emerald-500/20 to-teal-500/10 text-emerald-700 dark:text-emerald-400"
-                                : "bg-gradient-to-r from-muted to-muted/50 text-foreground"
+                            className={`text-[10px] font-bold px-2 py-0.5 whitespace-nowrap ${String(u.role).toUpperCase() === "ADMIN"
+                              ? "bg-amber-500/10 text-amber-700 border-amber-500/25"
+                              : "bg-emerald-500/10 text-emerald-700 border-emerald-500/25"
                               }`}
                           >
                             {u.role}
                           </Badge>
                         </TableCell>
-                        <TableCell className="py-4 whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2 text-sm font-bold text-foreground bg-muted/40 px-3 py-1.5 rounded-lg border border-border/40 shadow-sm group-hover:bg-muted/60 transition-colors">
-                            <MapPin className="h-4 w-4 text-primary shrink-0" />
-                            <span className="truncate max-w-[150px]">{u.region ?? "Dehradun Forest Division"}</span>
+                        <TableCell className="px-3 py-3 align-middle whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                            <MapPin className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                            <span className="truncate max-w-[140px]" title={u.region ?? "—"}>{u.region ?? "—"}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="py-4 whitespace-nowrap">
+                        <TableCell className="px-3 py-3 align-middle">
                           {u.assignedTask ? (
-                            <div className="p-3 rounded-xl bg-card/60 backdrop-blur-md border border-border/50 shadow-sm max-w-[300px] space-y-2 group-hover:border-primary/30 group-hover:bg-card/80 transition-all duration-300">
-                              <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="text-[10px] font-bold uppercase tracking-widest text-primary flex items-center gap-1.5 bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
-                                  Active Mission
-                                </span>
-                                <div className="flex items-center gap-1.5">
-                                  <Badge className="bg-gradient-to-br from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-[10px] h-5 px-2 text-white font-bold flex items-center gap-1.5 shadow-md border-0">
-                                    <Trees className="h-3 w-3" />
-                                    {u.assignedTask.numberOfTrees} {u.assignedTask.numberOfTrees === 1 ? "Tree" : "Trees"}
-                                  </Badge>
-                                  <Badge className="bg-gradient-to-br from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-[10px] h-5 px-2 text-white font-bold flex items-center gap-1.5 shadow-md border-0">
-                                    <Tag className="h-3 w-3" />
-                                    {u.assignedTask.numberOfTags ?? 50} {u.assignedTask.tagType ?? "UHF"}
-                                  </Badge>
-                                </div>
-                              </div>
-                              <div className="text-sm font-extrabold text-foreground truncate" title={u.assignedTask.title}>
+                            <div className="space-y-1 max-w-[230px]">
+                              <div className="text-xs font-bold text-foreground truncate" title={u.assignedTask.title}>
                                 {u.assignedTask.title}
+                              </div>
+                              <div className="flex items-center gap-1 flex-wrap">
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] font-semibold px-1.5 py-0 h-4.5 bg-emerald-500/10 text-emerald-700 border-emerald-500/25 whitespace-nowrap"
+                                >
+                                  {(u as any).assignedTasksCount > 1
+                                    ? `${(u as any).assignedTasksCount} Missions`
+                                    : "Active"}
+                                </Badge>
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] font-semibold px-1.5 py-0 h-4.5 bg-teal-500/10 text-teal-700 border-teal-500/25 gap-1 whitespace-nowrap"
+                                >
+                                  <Trees className="h-2.5 w-2.5" />
+                                  {u.assignedTask.numberOfTrees}
+                                </Badge>
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] font-semibold px-1.5 py-0 h-4.5 bg-indigo-500/10 text-indigo-700 border-indigo-500/25 gap-1 whitespace-nowrap"
+                                >
+                                  <Tag className="h-2.5 w-2.5" />
+                                  {u.assignedTask.numberOfTags ?? 0} {u.assignedTask.tagType ?? "UHF"}
+                                </Badge>
                               </div>
                             </div>
                           ) : (
-                            <div className="p-3 rounded-xl bg-muted/30 border border-dashed border-border/60 max-w-[300px] flex items-center justify-between group-hover:bg-muted/50 transition-colors">
-                              <span className="text-xs text-muted-foreground font-semibold flex items-center gap-1.5">
-                                <Layers className="h-4 w-4 opacity-50" /> Unassigned
-                              </span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] text-muted-foreground font-medium">Unassigned</span>
                               <Button
                                 size="sm"
                                 variant="ghost"
@@ -867,32 +963,15 @@ function UsersPage() {
                                   setSelectedUserId(u.id);
                                   handleViewChange("assign_task");
                                 }}
-                                className="h-7 px-3 text-[10px] font-bold text-primary hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                                className="h-6 px-2 text-[10px] font-bold text-emerald-700 hover:bg-emerald-500/10 rounded-md"
                               >
-                                + Assign Quota
+                                + Assign
                               </Button>
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="py-4 text-center whitespace-nowrap">
-                          <div className="flex items-center justify-center gap-2">
-                            <Switch
-                              checked={u.active}
-                              onCheckedChange={(v) => {
-                                setList((xs) =>
-                                  xs.map((x) => (x.id === u.id ? { ...x, active: v } : x))
-                                );
-                                toast.message(`${u.name} ${v ? "activated" : "deactivated"}`);
-                              }}
-                              className="data-[state=checked]:bg-emerald-500"
-                            />
-                            <span className={`text-xs font-bold ${u.active ? "text-emerald-500" : "text-muted-foreground"} min-w-[50px] text-left`}>
-                              {u.active ? "Active" : "Inactive"}
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right py-4 pr-6 whitespace-nowrap">
-                          <div className="flex items-center justify-end gap-2">
+                        <TableCell className="text-right pl-3 pr-4 py-3 align-middle whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
                             <Button
                               size="icon"
                               variant="outline"
@@ -910,9 +989,9 @@ function UsersPage() {
                                 setSelectedUserId(u.id);
                                 handleViewChange("create_user", true);
                               }}
-                              className="h-8 w-8 rounded-full bg-background border-border/50 text-muted-foreground hover:text-primary hover:bg-primary/10 hover:border-primary/30 shadow-sm transition-all"
+                              className="h-7 w-7 rounded-lg bg-background border-border/70 text-muted-foreground hover:text-emerald-700 hover:bg-emerald-500/10 hover:border-emerald-500/30 shadow-2xs"
                             >
-                              <KeyRound className="h-4 w-4" />
+                              <KeyRound className="h-3.5 w-3.5" />
                             </Button>
                             <Button
                               size="sm"
@@ -922,10 +1001,10 @@ function UsersPage() {
                                 handleViewChange("assign_task");
                                 toast.info(`Assigning task & tags specifically to ${u.name}`);
                               }}
-                              className="h-8 px-3 rounded-full text-[11px] font-bold border-amber-500/30 text-amber-600 bg-amber-500/5 hover:bg-amber-500/15 hover:text-amber-700 hover:border-amber-500/50 shadow-sm transition-all gap-1.5"
+                              className="h-7 px-2.5 rounded-lg text-[11px] font-semibold border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/10 gap-1 shadow-2xs whitespace-nowrap"
                             >
                               <Tag className="h-3 w-3" />
-                              Assign Quota
+                              Assign
                             </Button>
                           </div>
                         </TableCell>
@@ -935,9 +1014,9 @@ function UsersPage() {
                 </TableBody>
               </Table>
             </div>
-            {/* Premium Pagination Controls */}
+            {/* Pagination Controls */}
             {filteredUsers.length > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between px-6 py-4 border-t border-border/40 bg-muted/10 backdrop-blur-md gap-4 relative z-10">
+              <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20 gap-3">
                 <div className="flex items-center gap-4">
                   <div className="text-sm text-muted-foreground font-semibold">
                     Showing <span className="text-foreground">{Math.min(filteredUsers.length, (currentPage - 1) * itemsPerPage + 1)}</span> to <span className="text-foreground">{Math.min(filteredUsers.length, currentPage * itemsPerPage)}</span> of <span className="text-foreground">{filteredUsers.length}</span> entries
@@ -1532,7 +1611,15 @@ function UsersPage() {
                       </span>
                     </Label>
                     {!manualLocationMode ? (
-                      <Select value={assignmentAreaId} onValueChange={(val) => setAssignmentAreaId(val)} disabled={!districtId}>
+                      <Select
+                        value={assignmentAreaId}
+                        onValueChange={(val) => {
+                          setAssignmentAreaId(val);
+                          const area = assignmentAreasList.find((a) => a.id === val);
+                          setAuthorityType(resolveAuthorityTypeForArea(area?.type));
+                        }}
+                        disabled={!districtId}
+                      >
                         <SelectTrigger className="h-10 rounded-xl bg-background/90 border-border/80 font-mono text-xs font-bold shadow-inner transition-all hover:border-indigo-500/40 w-full">
                           <SelectValue placeholder={loadingAreas ? "Fetching areas..." : districtId ? "Select Assignment Area" : "Select District First"} />
                         </SelectTrigger>
@@ -1544,7 +1631,7 @@ function UsersPage() {
                           ) : (
                             assignmentAreasList.map((ar) => (
                               <SelectItem key={ar.id} value={ar.id} className="text-xs font-medium py-2.5">
-                                <span className="font-mono font-bold mr-1.5 text-indigo-600 dark:text-indigo-400">[{ar.type.split("_")[0]}]</span>
+                                <span className="font-mono font-bold mr-1.5 text-indigo-600 dark:text-indigo-400">[{(ar.type || "AREA").split("_")[0]}]</span>
                                 {ar.name} <span className="text-[10px] text-muted-foreground ml-1 font-mono">({ar.id.slice(0, 8)}...)</span>
                               </SelectItem>
                             ))

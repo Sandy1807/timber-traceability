@@ -476,24 +476,111 @@ function MastersPage() {
     }
   };
 
+  const getDeleteScope = (target: { kind: EntityKind; id: string; name: string }) => {
+    const collectDescendantAreas = (seedAreas: LocationAssignmentArea[]) => {
+      const byId = new Map(areas.map((a) => [a.id, a]));
+      const collected = new Map<string, LocationAssignmentArea>();
+      const queue = [...seedAreas];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        if (collected.has(cur.id)) continue;
+        collected.set(cur.id, cur);
+        for (const a of areas) {
+          if (a.parentId === cur.id && !collected.has(a.id)) {
+            queue.push(a);
+          }
+        }
+      }
+      const depthMemo = new Map<string, number>();
+      const getDepth = (id: string, visiting = new Set<string>()): number => {
+        if (depthMemo.has(id)) return depthMemo.get(id)!;
+        if (visiting.has(id)) return 0;
+        visiting.add(id);
+        const item = byId.get(id);
+        const d = item?.parentId && collected.has(item.parentId) ? 1 + getDepth(item.parentId, visiting) : 0;
+        depthMemo.set(id, d);
+        return d;
+      };
+      return Array.from(collected.values()).sort((a, b) => getDepth(b.id) - getDepth(a.id));
+    };
+
+    if (target.kind === "states") {
+      const childDistricts = districts.filter((d) => d.stateId === target.id);
+      const childDistrictIds = new Set(childDistricts.map((d) => d.id));
+      const seedAreas = areas.filter(
+        (a) => a.stateId === target.id || childDistrictIds.has(a.districtId),
+      );
+      return {
+        areasToDelete: collectDescendantAreas(seedAreas),
+        districtsToDelete: childDistricts,
+        stateIdToDelete: target.id,
+      };
+    }
+
+    if (target.kind === "districts") {
+      const seedAreas = areas.filter((a) => a.districtId === target.id);
+      return {
+        areasToDelete: collectDescendantAreas(seedAreas),
+        districtsToDelete: districts.filter((d) => d.id === target.id),
+        stateIdToDelete: null as string | null,
+      };
+    }
+
+    const seed = areas.filter((a) => a.id === target.id);
+    return {
+      areasToDelete: collectDescendantAreas(seed.length > 0 ? seed : [{ id: target.id, name: target.name, type: "", stateId: "", districtId: "" }]),
+      districtsToDelete: [] as LocationDistrict[],
+      stateIdToDelete: null as string | null,
+    };
+  };
+
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    let anyDeleted = false;
     try {
-      if (deleteTarget.kind === "states") {
-        await deleteAdminState(deleteTarget.id);
-        toast.success(`State "${deleteTarget.name}" deleted`);
-      } else if (deleteTarget.kind === "districts") {
-        await deleteAdminDistrict(deleteTarget.id);
-        toast.success(`District "${deleteTarget.name}" deleted`);
-      } else {
-        await deleteAdminAssignmentArea(deleteTarget.id);
-        toast.success(`Assignment Area "${deleteTarget.name}" deleted`);
+      const scope = getDeleteScope(deleteTarget);
+
+      for (const area of scope.areasToDelete) {
+        await deleteAdminAssignmentArea(area.id);
+        anyDeleted = true;
       }
+      for (const district of scope.districtsToDelete) {
+        await deleteAdminDistrict(district.id);
+        anyDeleted = true;
+      }
+      if (scope.stateIdToDelete) {
+        await deleteAdminState(scope.stateIdToDelete);
+        anyDeleted = true;
+      }
+
+      if (deleteTarget.kind === "states") {
+        const extraParts = [
+          scope.districtsToDelete.length > 0 ? `${scope.districtsToDelete.length} district(s)` : "",
+          scope.areasToDelete.length > 0 ? `${scope.areasToDelete.length} division(s)` : "",
+        ].filter(Boolean);
+        toast.success(
+          extraParts.length > 0
+            ? `Deleted State "${deleteTarget.name}" along with ${extraParts.join(" and ")}`
+            : `State "${deleteTarget.name}" deleted`,
+        );
+      } else if (deleteTarget.kind === "districts") {
+        toast.success(
+          scope.areasToDelete.length > 0
+            ? `Deleted District "${deleteTarget.name}" along with ${scope.areasToDelete.length} division(s)`
+            : `District "${deleteTarget.name}" deleted`,
+        );
+      } else {
+        toast.success(`Division "${deleteTarget.name}" deleted`);
+      }
+
       setDeleteTarget(null);
       await loadAllMasters();
     } catch (err: any) {
-      toast.error(err?.message || "Delete failed (may be referenced by child records)");
+      if (anyDeleted) {
+        await loadAllMasters().catch(() => {});
+      }
+      toast.error(err?.message || "Delete failed (may be referenced by active tasks or tree records)");
     } finally {
       setDeleting(false);
     }
@@ -1361,11 +1448,44 @@ function MastersPage() {
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <DialogContent className="sm:max-w-[420px] rounded-2xl">
+        <DialogContent className="sm:max-w-[440px] rounded-2xl">
           <DialogHeader>
             <DialogTitle>Confirm Delete</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete <strong>{deleteTarget?.name}</strong>? Deletion will be blocked if child records exist.
+              {(() => {
+                if (!deleteTarget) return null;
+                const scope = getDeleteScope(deleteTarget);
+                if (deleteTarget.kind === "states" && (scope.districtsToDelete.length > 0 || scope.areasToDelete.length > 0)) {
+                  return (
+                    <>
+                      Are you sure you want to delete <strong>{deleteTarget.name}</strong> along with{" "}
+                      <strong>{scope.districtsToDelete.length}</strong> district(s) and{" "}
+                      <strong>{scope.areasToDelete.length}</strong> division(s)?
+                    </>
+                  );
+                }
+                if (deleteTarget.kind === "districts" && scope.areasToDelete.length > 0) {
+                  return (
+                    <>
+                      Are you sure you want to delete <strong>{deleteTarget.name}</strong> along with{" "}
+                      <strong>{scope.areasToDelete.length}</strong> division(s)?
+                    </>
+                  );
+                }
+                if (deleteTarget.kind === "areas" && scope.areasToDelete.length > 1) {
+                  return (
+                    <>
+                      Are you sure you want to delete <strong>{deleteTarget.name}</strong> along with{" "}
+                      <strong>{scope.areasToDelete.length - 1}</strong> sub-area(s)?
+                    </>
+                  );
+                }
+                return (
+                  <>
+                    Are you sure you want to delete <strong>{deleteTarget.name}</strong>?
+                  </>
+                );
+              })()}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

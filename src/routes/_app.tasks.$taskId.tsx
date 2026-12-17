@@ -2,28 +2,71 @@ import { resolveUploadUrl } from "@/lib/upload-url";
 import { spreadDuplicateCoordinates } from "@/lib/gps-display";
 import { extractTreeCoords, extractTreeIdentifiers } from "@/lib/tree-records";
 import { API_BASE_URL } from "@/lib/api-client";
+import {
+  fetchDropdownAssignmentAreas,
+  fetchDropdownDistricts,
+  fetchDropdownStates,
+  resolveAuthorityTypeForArea,
+  type LocationAssignmentArea,
+  type LocationDistrict,
+  type LocationState,
+} from "@/lib/api/locations-admin";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageHeader } from "@/components/app-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, User, MapPin, Trees, Calendar, Info, Activity, Clock } from "lucide-react";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { ArrowLeft, User, MapPin, Trees, Calendar, Info, Activity, Clock, Pencil, Loader2, Save } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_app/tasks/$taskId")({
   head: () => ({ meta: [{ title: "Inspect Task — Timber Traceability" }] }),
   component: InspectTaskPage,
 });
 
+interface OfficerOption {
+  id: string;
+  name: string;
+  role: string;
+}
+
 function InspectTaskPage() {
   const { taskId } = Route.useParams();
   const [taskData, setTaskData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  console.log(taskData, "taskData88888888")
+  // Edit / Update Task modal states
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editType, setEditType] = useState("INSTALLATION");
+  const [editAdditionalCount, setEditAdditionalCount] = useState<string>("");
+  const [editAssignedToId, setEditAssignedToId] = useState("");
+  const [editStateId, setEditStateId] = useState("");
+  const [editDistrictId, setEditDistrictId] = useState("");
+  const [editAreaId, setEditAreaId] = useState("");
+
+  const [officersList, setOfficersList] = useState<OfficerOption[]>([]);
+  const [statesList, setStatesList] = useState<LocationState[]>([]);
+  const [districtsList, setDistrictsList] = useState<LocationDistrict[]>([]);
+  const [areasList, setAreasList] = useState<LocationAssignmentArea[]>([]);
+
   const getAuthToken = () => {
     try {
       const sessionToken = JSON.parse(localStorage.getItem("tts.session") || "{}")?.token;
@@ -36,59 +79,198 @@ function InspectTaskPage() {
     );
   };
 
-  useEffect(() => {
-    const fetchTask = async () => {
-      setLoading(true);
-      try {
-        const extRes = await fetch(`${API_BASE_URL}/api/admin/tasks/${taskId}`, {
-          method: "GET",
-          headers: {
-            "Authorization": `Bearer ${getAuthToken()}`,
-            "Content-Type": "application/json",
-          },
-        });
-        if (extRes.ok) {
-          const data = await extRes.json();
-          const foundTask = data?.data || data;
-          if (foundTask && Object.keys(foundTask).length > 0) {
-            const rawRecords = Array.isArray(foundTask.treeRecords) ? foundTask.treeRecords : [];
-            const resolvedCoords = spreadDuplicateCoordinates(
-              rawRecords.map((r: any, idx: number) => {
-                const ids = extractTreeIdentifiers(r);
-                const coords = extractTreeCoords(r);
-                return {
-                  key: String(ids.recordId || (ids.displayId !== "UNKNOWN" ? ids.displayId : `task-rec-${idx}`)),
-                  lat: coords.lat,
-                  lng: coords.lng,
-                };
-              }),
-            );
-            const enrichedRecords = rawRecords.map((r: any, idx: number) => {
+  const fetchTask = useCallback(async () => {
+    setLoading(true);
+    try {
+      const extRes = await fetch(`${API_BASE_URL}/api/admin/tasks/${taskId}`, {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${getAuthToken()}`,
+          "Content-Type": "application/json",
+        },
+      });
+      if (extRes.ok) {
+        const data = await extRes.json();
+        const foundTask = data?.data || data;
+        if (foundTask && Object.keys(foundTask).length > 0) {
+          const rawRecords = Array.isArray(foundTask.treeRecords) ? foundTask.treeRecords : [];
+          const resolvedCoords = spreadDuplicateCoordinates(
+            rawRecords.map((r: any, idx: number) => {
               const ids = extractTreeIdentifiers(r);
+              const coords = extractTreeCoords(r);
               return {
-                ...r,
-                _displayUin: ids.displayId !== "UNKNOWN" ? ids.displayId : "Pending",
-                _displayLat: resolvedCoords[idx]?.latText,
-                _displayLng: resolvedCoords[idx]?.lngText,
+                key: String(ids.recordId || (ids.displayId !== "UNKNOWN" ? ids.displayId : `task-rec-${idx}`)),
+                lat: coords.lat,
+                lng: coords.lng,
               };
-            });
-            setTaskData({ ...foundTask, treeRecords: enrichedRecords });
-            toast.success("Task details loaded successfully");
-          } else {
-            toast.error("Task not found in the response.");
-          }
+            }),
+          );
+          const enrichedRecords = rawRecords.map((r: any, idx: number) => {
+            const ids = extractTreeIdentifiers(r);
+            return {
+              ...r,
+              _displayUin: ids.displayId !== "UNKNOWN" ? ids.displayId : "Pending",
+              _displayLat: resolvedCoords[idx]?.latText,
+              _displayLng: resolvedCoords[idx]?.lngText,
+            };
+          });
+          setTaskData({ ...foundTask, treeRecords: enrichedRecords });
         } else {
-          toast.error("Failed to fetch task details from API.");
+          toast.error("Task not found in the response.");
         }
-      } catch (err: any) {
-        console.error("GET API error:", err);
-        toast.error(`Error loading task: ${err?.message}`);
-      } finally {
-        setLoading(false);
+      } else {
+        toast.error("Failed to fetch task details from API.");
       }
-    };
-    fetchTask();
+    } catch (err: any) {
+      console.error("GET API error:", err);
+      toast.error(`Error loading task: ${err?.message}`);
+    } finally {
+      setLoading(false);
+    }
   }, [taskId]);
+
+  useEffect(() => {
+    fetchTask();
+  }, [fetchTask]);
+
+  useEffect(() => {
+    if (!isEditOpen) return;
+    fetchDropdownStates().then(setStatesList).catch(() => {});
+    fetch(`${API_BASE_URL}/api/admin/users`, {
+      headers: {
+        Authorization: `Bearer ${getAuthToken()}`,
+        "Content-Type": "application/json",
+      },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const raw = json?.users || json?.data || (Array.isArray(json) ? json : []);
+        if (Array.isArray(raw)) {
+          setOfficersList(
+            raw
+              .filter((u: any) => typeof u?.id === "string" && u.id && String(u.role || "").toUpperCase() !== "ADMIN")
+              .map((u: any) => ({
+                id: u.id,
+                name: u.fullName || u.name || "Unknown Officer",
+                role: u.role || "USER",
+              })),
+          );
+        }
+      })
+      .catch(() => {});
+  }, [isEditOpen]);
+
+  useEffect(() => {
+    if (!isEditOpen || !editStateId) {
+      setDistrictsList([]);
+      return;
+    }
+    fetchDropdownDistricts(editStateId).then(setDistrictsList).catch(() => setDistrictsList([]));
+  }, [isEditOpen, editStateId]);
+
+  useEffect(() => {
+    if (!isEditOpen || !editStateId || !editDistrictId) {
+      setAreasList([]);
+      return;
+    }
+    fetchDropdownAssignmentAreas(editStateId, editDistrictId)
+      .then(setAreasList)
+      .catch(() => setAreasList([]));
+  }, [isEditOpen, editStateId, editDistrictId]);
+
+  const openEditModal = () => {
+    if (!taskData) return;
+    setEditTitle(taskData.title || "");
+    setEditDescription(taskData.description || "");
+    setEditType(String(taskData.type || "INSTALLATION").toUpperCase());
+    setEditAdditionalCount("");
+    setEditAssignedToId(taskData.assignedToId || taskData.assignedTo?.id || "");
+    setEditStateId(taskData.stateId || taskData.area?.stateId || taskData.area?.state?.id || "");
+    setEditDistrictId(taskData.districtId || taskData.area?.districtId || taskData.area?.district?.id || "");
+    setEditAreaId(taskData.assignmentAreaId || taskData.area?.id || "");
+    setIsEditOpen(true);
+  };
+
+  const currentTargetCount = Number(taskData?.targetCount ?? taskData?.numberOfTrees ?? 0) || 0;
+  const parsedAdditionalCount = editAdditionalCount.trim() === "" ? 0 : Number(editAdditionalCount);
+  const nextTargetCount =
+    Number.isFinite(parsedAdditionalCount) && parsedAdditionalCount >= 0
+      ? currentTargetCount + parsedAdditionalCount
+      : currentTargetCount;
+
+  const handleUpdateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTitle.trim()) {
+      toast.error("Please enter a task title.");
+      return;
+    }
+    if (!Number.isFinite(parsedAdditionalCount) || parsedAdditionalCount < 0) {
+      toast.error("Additional count must be 0 or greater.");
+      return;
+    }
+    if (nextTargetCount < 1) {
+      toast.error("Total target count must be at least 1.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const selectedArea = areasList.find((a) => a.id === editAreaId);
+      const authorityType = resolveAuthorityTypeForArea(
+        selectedArea?.type || taskData?.area?.type,
+        taskData?.authorityType || "FOREST_DEPARTMENT",
+      );
+
+      const payload: Record<string, any> = {
+        title: editTitle.trim(),
+        description: editDescription.trim() || "No description provided",
+        type: editType,
+        targetCount: nextTargetCount,
+      };
+      if (editAssignedToId) payload.assignedToId = editAssignedToId;
+      if (editStateId) payload.stateId = editStateId;
+      if (editDistrictId) payload.districtId = editDistrictId;
+      if (editAreaId) {
+        payload.assignmentAreaId = editAreaId;
+        payload.authorityType = authorityType;
+      }
+
+      const headers = {
+        Authorization: `Bearer ${getAuthToken()}`,
+        "Content-Type": "application/json",
+      };
+
+      let res = await fetch(`${API_BASE_URL}/api/admin/tasks/${encodeURIComponent(taskId)}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      if (res.status === 405 || res.status === 404) {
+        res = await fetch(`${API_BASE_URL}/api/admin/tasks/${encodeURIComponent(taskId)}`, {
+          method: "PUT",
+          headers,
+          body: JSON.stringify(payload),
+        });
+      }
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.success === false) {
+        const detailMsg = Array.isArray(data?.details) && data.details.length > 0
+          ? data.details.map((d: any) => d?.message).filter(Boolean).join(", ")
+          : "";
+        throw new Error(detailMsg || data?.error || data?.message || "Failed to update task.");
+      }
+
+      toast.success("Task updated successfully!");
+      setIsEditOpen(false);
+      await fetchTask();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update task.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -124,12 +306,22 @@ function InspectTaskPage() {
         title={`Inspect Task: ${taskData.title}`}
         description="Detailed view of task assignment, regional territory, and synchronized field records."
         action={
-          <Button asChild variant="outline" className="border-border/80 bg-card/80 hover:bg-emerald-500/10 hover:border-emerald-500/40 text-foreground font-semibold gap-1.5 px-3 py-1.5 rounded-lg shadow-2xs transition-all duration-200 h-9">
-            <Link to="/tasks">
-              <ArrowLeft className="h-4 w-4 text-emerald-600" />
-              Back to Operations
-            </Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              onClick={openEditModal}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5 px-3.5 py-1.5 rounded-lg shadow-xs h-9"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Update Task
+            </Button>
+            <Button asChild variant="outline" className="border-border/80 bg-card/80 hover:bg-emerald-500/10 hover:border-emerald-500/40 text-foreground font-semibold gap-1.5 px-3 py-1.5 rounded-lg shadow-2xs transition-all duration-200 h-9">
+              <Link to="/tasks">
+                <ArrowLeft className="h-4 w-4 text-emerald-600" />
+                Back to Operations
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -305,9 +497,6 @@ function InspectTaskPage() {
                       <div className="text-xs font-mono font-extrabold text-foreground flex items-center gap-1.5">
                         {record._displayUin || record.aadharNumber || "Pending"}
                       </div>
-                      <div className="text-[9px] text-muted-foreground mt-1 truncate max-w-[130px] font-mono bg-muted/50 px-1 py-0.5 rounded border border-border/40 inline-block" title={record.id}>
-                        {record.id}
-                      </div>
                     </TableCell>
                     <TableCell className="py-3">
                       {(() => {
@@ -388,6 +577,181 @@ function InspectTaskPage() {
           </Table>
         </div>
       </Card>
+
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl p-5">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold tracking-tight">Update Task Details</DialogTitle>
+            <DialogDescription className="text-xs">
+              Modify mission title, add more quota to existing tasks, reassign officer, or update division.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleUpdateTask} className="space-y-3.5 mt-1">
+            <div className="space-y-1.5">
+              <Label htmlFor="editTaskTitle" className="text-xs font-bold uppercase tracking-wider">Task Title</Label>
+              <Input
+                id="editTaskTitle"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                placeholder="Enter task title"
+                required
+                className="h-9 text-xs font-semibold"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold uppercase tracking-wider">Type</Label>
+                <Select value={editType} onValueChange={setEditType}>
+                  <SelectTrigger className="h-9 text-xs font-semibold">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="INSTALLATION" className="text-xs">INSTALLATION</SelectItem>
+                    <SelectItem value="INSPECTION" className="text-xs">INSPECTION</SelectItem>
+                    <SelectItem value="AUDIT" className="text-xs">AUDIT</SelectItem>
+                    <SelectItem value="MAINTENANCE" className="text-xs">MAINTENANCE</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="editAdditionalCount" className="text-xs font-bold uppercase tracking-wider flex items-center justify-between gap-2">
+                  <span>Add New Tasks</span>
+                  <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                    Current: {currentTargetCount}
+                  </span>
+                </Label>
+                <Input
+                  id="editAdditionalCount"
+                  type="number"
+                  min={0}
+                  value={editAdditionalCount}
+                  onChange={(e) => setEditAdditionalCount(e.target.value)}
+                  placeholder="e.g. 5"
+                  className="h-9 text-xs font-mono font-bold"
+                />
+                <p className="text-[11px] font-semibold text-emerald-700">
+                  {parsedAdditionalCount > 0
+                    ? `New Total: ${currentTargetCount} + ${parsedAdditionalCount} = ${nextTargetCount}`
+                    : `Total: ${currentTargetCount}`}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold uppercase tracking-wider">Assigned Officer</Label>
+              <Select value={editAssignedToId} onValueChange={setEditAssignedToId}>
+                <SelectTrigger className="h-9 text-xs font-semibold">
+                  <SelectValue placeholder="Select assigned officer" />
+                </SelectTrigger>
+                <SelectContent className="max-h-60">
+                  {officersList.map((officer) => (
+                    <SelectItem key={officer.id} value={officer.id} className="text-xs">
+                      {officer.name} ({officer.role})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold uppercase tracking-wider">State</Label>
+                <Select
+                  value={editStateId}
+                  onValueChange={(val) => {
+                    setEditStateId(val);
+                    setEditDistrictId("");
+                    setEditAreaId("");
+                  }}
+                >
+                  <SelectTrigger className="h-9 text-xs font-semibold">
+                    <SelectValue placeholder="Select State" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {statesList.map((st) => (
+                      <SelectItem key={st.id} value={st.id} className="text-xs">
+                        {st.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold uppercase tracking-wider">District</Label>
+                <Select
+                  value={editDistrictId}
+                  onValueChange={(val) => {
+                    setEditDistrictId(val);
+                    setEditAreaId("");
+                  }}
+                  disabled={!editStateId}
+                >
+                  <SelectTrigger className="h-9 text-xs font-semibold">
+                    <SelectValue placeholder="Select District" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {districtsList.map((dt) => (
+                      <SelectItem key={dt.id} value={dt.id} className="text-xs">
+                        {dt.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold uppercase tracking-wider">Assignment Area</Label>
+                <Select value={editAreaId} onValueChange={setEditAreaId} disabled={!editDistrictId}>
+                  <SelectTrigger className="h-9 text-xs font-semibold">
+                    <SelectValue placeholder="Select Area" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {areasList.map((ar) => (
+                      <SelectItem key={ar.id} value={ar.id} className="text-xs">
+                        {ar.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="editTaskDesc" className="text-xs font-bold uppercase tracking-wider">Description</Label>
+              <Textarea
+                id="editTaskDesc"
+                rows={2}
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                placeholder="Task description / operational protocol"
+                className="text-xs"
+              />
+            </div>
+
+            <DialogFooter className="pt-3 border-t border-border/40 gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)} disabled={isSaving}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5">
+                {isSaving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Updating...
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4" />
+                    Save Changes
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
     </div>
   );

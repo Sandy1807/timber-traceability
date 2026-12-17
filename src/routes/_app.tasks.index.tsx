@@ -9,13 +9,20 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import {
   ClipboardList,
   Search,
   CheckCircle2,
-  Clock,
   AlertTriangle,
   UserCheck,
   Tag,
@@ -31,6 +38,8 @@ import {
   Activity,
   Layers,
   FileText,
+  Trash2,
+  Loader2,
 } from "lucide-react";
 
 export const Route = createFileRoute("/_app/tasks/")({
@@ -142,6 +151,9 @@ function TasksPage() {
   const [rawFetchedTasks, setRawFetchedTasks] = useState<TacticalTask[]>([]);
   const [unfilteredRawTasks, setUnfilteredRawTasks] = useState<TacticalTask[]>([]);
   const [areaTreeCounts, setAreaTreeCounts] = useState<Map<string, number>>(() => new Map());
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [taskStats, setTaskStats] = useState<any>({
     activeMissions: 0,
     totalAllocatedTags: 0,
@@ -239,7 +251,7 @@ function TasksPage() {
             "—";
 
           return {
-            id: t.id || `TSK-${idx + 1}`,
+            id: t.id || t._id || t.taskId || `TSK-${idx + 1}`,
             title: t.title || "Untitled Task",
             description: t.description || "",
             assignedOfficer: t.assignedTo?.name || t.assignedTo?.fullName || t.assignedOfficerName || t.assignedToId || "Unassigned",
@@ -268,6 +280,53 @@ function TasksPage() {
       toast.error(`API Extraction Error: ${err?.message || "Failed to reach server"}`);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleConfirmDeleteTask = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/admin/tasks/${encodeURIComponent(deleteTarget.id)}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${getAuthToken()}`,
+        },
+      });
+      const text = await res.text().catch(() => "");
+      let data: any = null;
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = null;
+        }
+      }
+      if (!res.ok || data?.success === false) {
+        const backendMsg =
+          (typeof data?.error === "string" && data.error) ||
+          (typeof data?.message === "string" && data.message) ||
+          "";
+        const msg =
+          backendMsg ||
+          (res.status === 404 || res.status === 405
+            ? `Backend par DELETE /api/admin/tasks/:id endpoint implemented nahi hai (HTTP ${res.status}).`
+            : res.status === 401
+              ? "Authentication failed (HTTP 401). Please sign in again."
+              : `Failed to delete task (HTTP ${res.status})`);
+        throw new Error(msg);
+      }
+      toast.success(`Task "${deleteTarget.title}" deleted successfully`);
+      setDeleteTarget(null);
+      setDeleteError(null);
+      await fetchTasks();
+    } catch (err: any) {
+      const message = err?.message || "Failed to delete task";
+      setDeleteError(message);
+      toast.error(message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -451,7 +510,7 @@ function TasksPage() {
           <div className="relative w-full sm:w-96">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
-              placeholder="Search Task ID, title, officer name, or tag batch range..."
+              placeholder="Search mission title, officer name, or division..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-8.5 h-9 rounded-lg bg-background/90 border-border/80 focus-visible:ring-2 focus-visible:ring-emerald-500/40 text-xs font-medium shadow-inner"
@@ -507,19 +566,18 @@ function TasksPage() {
           <Table>
             <TableHeader className="bg-gradient-to-r from-muted/80 via-muted/50 to-transparent border-b border-border/70">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-2.5 pl-4">Task ID / Mission Title</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-2.5">Assigned Officer</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-2.5">Division & Target Quota</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-2.5">Hardware Tag Batch Range</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-2.5">Completion Progress</TableHead>
-                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-2.5">Status & Deadline</TableHead>
-                <TableHead className="text-right font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-2.5 pr-4">Actions</TableHead>
+                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 pl-5 pr-4 whitespace-nowrap min-w-[230px]">Mission Title</TableHead>
+                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 px-4 whitespace-nowrap min-w-[160px]">Assigned Officer</TableHead>
+                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 px-4 whitespace-nowrap min-w-[210px]">Division & Target Quota</TableHead>
+                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 px-4 whitespace-nowrap min-w-[175px]">Completion Progress</TableHead>
+                <TableHead className="font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 px-4 whitespace-nowrap min-w-[125px]">Status</TableHead>
+                <TableHead className="text-right font-extrabold text-[10px] uppercase tracking-wider text-muted-foreground py-3 pl-4 pr-5 whitespace-nowrap w-[195px]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody className="divide-y divide-border/40">
               {filteredTasks.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-16 text-muted-foreground font-medium">
+                  <TableCell colSpan={6} className="text-center py-16 text-muted-foreground font-medium">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <div className="h-12 w-12 rounded-2xl bg-muted/60 flex items-center justify-center text-muted-foreground/60">
                         <ClipboardList className="h-6 w-6" />
@@ -532,44 +590,40 @@ function TasksPage() {
               ) : (
                 paginatedTasks.map((t) => (
                   <TableRow key={t.id} className="hover:bg-emerald-500/5 transition-all duration-200 group">
-                    <TableCell className="pl-4 py-3 max-w-xs">
-                      <div className="flex items-start gap-2.5">
-                        <div className="mt-0.5 h-7 w-7 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0 font-mono text-[10px] font-bold">
-                          {t.id.split("-")[2]}
+                    <TableCell className="pl-5 pr-4 py-3.5 align-middle max-w-[280px]">
+                      <div className="flex items-center gap-3">
+                        <div className="h-8 w-8 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                          <ClipboardList className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate" title={t.title}>
                             {t.title}
                           </div>
-                          <div className="text-[10px] text-muted-foreground font-mono bg-muted/60 px-1.5 py-0 rounded border border-border/40 mt-1 inline-block">
-                            {t.id}
-                          </div>
-                          <p className="text-[11px] text-muted-foreground/90 leading-relaxed mt-1 line-clamp-1" title={t.description}>
+                          <p className="text-[11px] text-muted-foreground/90 leading-snug mt-0.5 line-clamp-1" title={t.description}>
                             {t.description}
                           </p>
                         </div>
                       </div>
                     </TableCell>
 
-                    <TableCell className="py-3">
-                      <div className="flex items-center gap-2">
+                    <TableCell className="px-4 py-3.5 align-middle whitespace-nowrap">
+                      <div className="flex items-center gap-2.5">
                         <div className="h-7 w-7 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-bold text-[10px] flex items-center justify-center shadow-2xs shrink-0">
-                          {t.assignedOfficer[0]}
+                          {(t.assignedOfficer || "U")[0]?.toUpperCase()}
                         </div>
-                        <div>
-                          <div className="text-xs font-bold text-foreground">{t.assignedOfficer}</div>
-                          <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">{t.officerId}</div>
+                        <div className="text-xs font-bold text-foreground truncate max-w-[140px]" title={t.assignedOfficer}>
+                          {t.assignedOfficer}
                         </div>
                       </div>
                     </TableCell>
 
-                    <TableCell className="py-3 min-w-[180px]">
+                    <TableCell className="px-4 py-3.5 align-middle min-w-[210px]">
                       <div className="space-y-1.5">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
                           <MapPin className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                          <span className="truncate max-w-[180px]" title={t.region}>{t.region}</span>
+                          <span className="truncate max-w-[190px]" title={t.region}>{t.region}</span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center gap-1.5">
                           <Badge
                             variant="outline"
                             className="whitespace-nowrap shrink-0 text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 border-emerald-500/25 gap-1 px-2 py-0.5 h-5 rounded-md"
@@ -577,45 +631,15 @@ function TasksPage() {
                             <Trees className="h-3 w-3 shrink-0" />
                             <span>{t.numberOfTrees} Trees</span>
                           </Badge>
-                          <Badge
-                            variant="outline"
-                            className="whitespace-nowrap shrink-0 text-[10px] font-semibold bg-indigo-500/10 text-indigo-700 border-indigo-500/25 gap-1 px-2 py-0.5 h-5 rounded-md"
-                          >
-                            <Tag className="h-3 w-3 shrink-0" />
-                            <span>{t.numberOfTags} Tags</span>
-                          </Badge>
                         </div>
                       </div>
                     </TableCell>
 
-                    <TableCell className="py-3">
-                      <div className="p-2 rounded-lg bg-card/80 border border-border/70 space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] font-extrabold text-foreground tracking-tight truncate" title={t.tagBatchRange}>
-                            {t.tagBatchRange}
-                          </span>
-                          <Badge
-                            className={`text-[8px] font-mono font-extrabold px-1.5 py-0 h-3.5 ${t.tagType === "UHF"
-                              ? "bg-indigo-600 text-white"
-                              : t.tagType === "RFID"
-                                ? "bg-emerald-600 text-white"
-                                : "bg-amber-600 text-white"
-                              }`}
-                          >
-                            {t.tagType}
-                          </Badge>
-                        </div>
-                        <div className="text-[9px] text-muted-foreground font-semibold">
-                          Cryptographic EPC Carrier Lock
-                        </div>
-                      </div>
-                    </TableCell>
-
-                    <TableCell className="py-3 w-36">
-                      <div className="space-y-1.5">
+                    <TableCell className="px-4 py-3.5 align-middle min-w-[175px]">
+                      <div className="space-y-1.5 max-w-[165px]">
                         <div className="flex items-center justify-between text-[10px] font-bold">
                           <span className="text-muted-foreground">Progress</span>
-                          <span className={t.progressPercent === 100 ? "text-teal-600 dark:text-teal-400" : "text-foreground font-mono"}>
+                          <span className={t.progressPercent === 100 ? "text-teal-600 dark:text-teal-400 font-mono" : "text-foreground font-mono"}>
                             {t.progressPercent}%
                           </span>
                         </div>
@@ -637,40 +661,48 @@ function TasksPage() {
                       </div>
                     </TableCell>
 
-                    <TableCell className="py-3">
-                      <div className="space-y-1">
-                        <Badge
-                          variant="outline"
-                          className={`text-[10px] font-bold px-2 py-0.5 ${t.status === "Completed"
-                            ? "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30"
-                            : t.status === "Urgent Survey"
-                              ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 animate-pulse"
-                              : t.status === "In Progress"
-                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                                : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
-                            }`}
-                        >
-                          {t.status}
-                        </Badge>
-                        <div className="flex items-center gap-1 text-[10px] text-muted-foreground font-medium">
-                          <Clock className="h-2.5 w-2.5 text-muted-foreground" />
-                          <span>Due: {t.deadline}</span>
-                        </div>
-                      </div>
+                    <TableCell className="px-4 py-3.5 align-middle whitespace-nowrap">
+                      <Badge
+                        variant="outline"
+                        className={`whitespace-nowrap text-[10px] font-bold px-2.5 py-0.5 ${t.status === "Completed"
+                          ? "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30"
+                          : t.status === "Urgent Survey"
+                            ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 animate-pulse"
+                            : t.status === "In Progress"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                          }`}
+                      >
+                        {t.status}
+                      </Badge>
                     </TableCell>
 
-                    <TableCell className="text-right py-3 pr-4">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <TableCell className="text-right pl-4 pr-5 py-3.5 align-middle whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-2">
                         <Button
                           size="sm"
                           variant="outline"
                           asChild
-                          className="text-[11px] h-7 px-2.5 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 gap-1 font-semibold shadow-2xs"
+                          className="text-[11px] h-8 px-3 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 gap-1.5 font-semibold shadow-2xs whitespace-nowrap"
                         >
                           <Link to="/tasks/$taskId" params={{ taskId: t.id }}>
                             <span>Inspect & Update</span>
                             <ArrowRight className="h-3 w-3" />
                           </Link>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          title={`Delete ${t.title}`}
+                          aria-label={`Delete ${t.title}`}
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeleteTarget({ id: t.id, title: t.title });
+                          }}
+                          className="h-8 w-8 border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 shadow-2xs shrink-0"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </div>
                     </TableCell>
@@ -683,7 +715,7 @@ function TasksPage() {
 
         {/* Pagination Controls */}
         {filteredTasks.length > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/20 gap-3">
+          <div className="flex flex-col sm:flex-row items-center justify-between px-5 py-3 border-t border-border/50 bg-muted/20 gap-3">
             <div className="flex items-center gap-3">
               <div className="text-xs text-muted-foreground font-medium">
                 Showing {Math.min(filteredTasks.length, (currentPage - 1) * itemsPerPage + 1)} to {Math.min(filteredTasks.length, currentPage * itemsPerPage)} of {filteredTasks.length} entries
@@ -729,6 +761,47 @@ function TasksPage() {
           </div>
         )}
       </Card>
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) {
+            setDeleteTarget(null);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[420px] rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Confirm Delete Task</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete <strong>{deleteTarget?.title}</strong>?
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError ? (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              {deleteError}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteError(null);
+              }}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleConfirmDeleteTask} disabled={deleting}>
+              {deleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
